@@ -16,7 +16,8 @@ scripts <- c(
   if (COLLECT) "01_collect_data.R",
   "02_gpcm.R",               # GPCM 전치·Bias·RMSE
   "03_nrm_transposition.R",  # 전치 비율 GPCM vs NRM (사원혼합분산분석)
-  "04_nrm_error.R"           # NRM Bias·RMSE (전체 / 극단값 제외 / 채점함수 전치 제외)
+  "04_nrm_error.R",          # NRM Bias·RMSE (전체 / 극단값 제외 / 채점함수 전치 제외)
+  "05_transposition_logit.R" # 전치 비율 로지스틱 회귀 버전 (GPCM 3원, GPCM vs NRM GEE)
 )
 
 failed <- character(0)

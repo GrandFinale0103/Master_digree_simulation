@@ -97,7 +97,6 @@ p1 <- ggplot(bars, aes(x = x, y = value, fill = part)) +
 save_fig(p1, SUB, "comparison_3x3", H_3X3 + 1)
 
 # ── 그림 2: 모형 차이 단순주효과 ────────────────────────────────────────────
-factors_of <- function(tm) if (tm == "model") character(0) else TERMS[[sub("^model:", "", tm)]]
 if (!is.null(fu$sme)) {
   save_table(fu$sme %>% transmute(
     `효과` = ifelse(effect == "model", LAB$model, paste(LAB$model, vapply(sub("^model:", "", effect),
@@ -107,52 +106,7 @@ if (!is.null(fu$sme)) {
     `차이(NRM − GPCM, %p)` = round(100 * diff, 2), `SE(%p)` = round(100 * se, 3), t = round(t, 2), df,
     p = fmt_p(p), `교정 p` = fmt_p(p_adj), `유의(교정)` = sig_mark(p_adj)), SUB, "simple_effects_model")
 
-  for (tm in fu$highest) {
-    fs <- factors_of(tm)
-    d  <- fu$sme %>% filter(effect == tm)
-    long <- bind_rows(d %>% mutate(model = LAB$gpcm, value = 100 * gpcm),
-                      d %>% mutate(model = LAB$nrm,  value = 100 * nrm)) %>%
-      mutate(model = factor(model, levels = c(LAB$gpcm, LAB$nrm)))
-    marks <- d %>% mutate(value = 100 * pmax(gpcm, nrm), label = sig_mark(p_adj))
-    ytop  <- max(100, max(long$value) + 8)
-    if (!length(fs)) {
-      p2 <- ggplot(long, aes(x = model, y = value, fill = model)) +
-        geom_col(width = 0.5, colour = "black", linewidth = 0.3) +
-        geom_text(data = marks, aes(x = 1.5, y = value, label = label), inherit.aes = FALSE,
-                  vjust = -0.8, size = FONT_PT / PT, family = FONT_FAMILY) +
-        scale_fill_manual(values = c("white", "grey40"), guide = "none") +
-        scale_y_continuous(limits = c(0, ytop), expand = expansion(mult = c(0, 0.03))) +
-        labs(x = LAB$model, y = LAB$trans) + theme_thesis()
-      save_fig(p2, SUB, "simple_effects_model", 8, FIG_WIDTH_CM / 2)
-      next
-    }
-    xv <- if ("sf" %in% fs) "sf" else fs[1]
-    others <- setdiff(fs, xv)
-    long[[xv]]  <- factor(long[[xv]],  levels = list(sf = SF_LEVELS, int = INT_LEVELS, mean = MEAN_LEVELS)[[xv]])
-    marks[[xv]] <- factor(marks[[xv]], levels = levels(long[[xv]]))
-    for (f in others) {
-      long[[FACTOR_COL[[f]]]]  <- factor(long[[f]],  levels = list(int = INT_LEVELS, mean = MEAN_LEVELS, sf = SF_LEVELS)[[f]])
-      marks[[FACTOR_COL[[f]]]] <- factor(marks[[f]], levels = levels(long[[FACTOR_COL[[f]]]]))
-    }
-    p2 <- ggplot(long, aes(x = .data[[xv]], y = value, group = model, colour = model, linetype = model, shape = model)) +
-      geom_line(linewidth = 0.75) + geom_point(size = 2.3) +
-      geom_text(data = marks, aes(x = .data[[xv]], y = value, label = label), inherit.aes = FALSE,
-                vjust = -1, size = (FONT_PT - 1) / PT, family = FONT_FAMILY) +
-      series_scales(levels(long$model), LAB$model) +
-      scale_y_continuous(limits = c(0, ytop)) +
-      labs(x = FACTOR_LAB[[xv]], y = LAB$trans) + theme_thesis()
-    h <- 8
-    if (length(others) == 1) {
-      f <- others
-      p2 <- p2 + facet_grid(cols = vars(.data[[FACTOR_COL[[f]]]]),
-                            labeller = labeller(.cols = function(x) paste0(FACTOR_LAB[[f]], " = ", x)))
-      h <- H_1X3
-    } else if (length(others) == 2) {
-      p2 <- p2 + facet_3x3(); h <- H_3X3
-    }
-    w <- if (length(others)) FIG_WIDTH_CM else FIG_WIDTH_CM * 0.6
-    save_fig(p2, SUB, paste0("simple_effects_", gsub(":", "_x_", tm)), h, w)
-  }
+  plot_model_effects(fu$sme, fu$highest, SUB)
 }
 
 # ── 요약 ────────────────────────────────────────────────────────────────────

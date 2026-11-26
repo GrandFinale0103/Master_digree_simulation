@@ -19,6 +19,7 @@ source("R_thesis/run_all.R", encoding = "UTF-8")
 | `02_gpcm.R` | GPCM 전치 비율, b1~b4 Bias·RMSE — 3원 분산분석과 후속분석 |
 | `03_nrm_transposition.R` | 전치 비율 GPCM vs NRM — 사원혼합분산분석, 채점함수 전치로 인한 전치 비율 |
 | `04_nrm_error.R` | NRM b1~b4 Bias·RMSE — 전체 / 극단값 제외 / 채점함수 전치 제외 각각 3원 분산분석과 후속분석 |
+| `05_transposition_logit.R` | 전치 발생 비율의 로지스틱 회귀 버전 — GPCM 3원 로지스틱, GPCM vs NRM GEE 로지스틱, 같은 후속분석 |
 
 ## 분석 방법
 
@@ -56,6 +57,20 @@ source("R_thesis/run_all.R", encoding = "UTF-8")
 | NRM(극단값 제외) | \|b̂_k − b_k\| ≥ 10 (`EXTREME_CUT`). 기본은 b1~b4 중 하나라도 해당하면 반복 전체 제외 (`EXTREME_UNIT = "param"` 이면 그 경계모수 값만) |
 | NRM(채점함수 전치 제외) | 추정 채점함수에 전치가 있는 반복만 제외 |
 
+**로지스틱 회귀 (전치 발생 비율만, `05_transposition_logit.R`)**
+- GPCM 전치: 3원 로지스틱 회귀, 효과 검정 = 우도비(LR) χ² (Type III, 로짓 척도의 가중하지 않은 주변평균)
+  — `car::Anova(glm, type = 3, test = "LR")` 합-0 대비와 같음 (검증함). 효과크기: 의사 R² = LR χ² / 영모형 이탈도
+- GPCM vs NRM 전치: 같은 반복의 짝 자료 → 반복을 군집으로 둔 GEE 로지스틱 (로버스트 공분산), Wald χ²
+  — `geepack::geeglm` 과 같음 (검증함). 개체간 효과 = 두 모형 로짓 평균, 모형 효과 = 로짓 차이(log 승산비)
+- 후속분석: 분산분석에서 진행한 단순주효과·단순상호작용·쌍별 비교·모형 차이 단순주효과를 **같은 검정으로** 로지스틱으로 다시 함
+  (`LOGIT_FOLLOWUP = "anova"`, 기본). `"own"` 이면 로지스틱 결과의 유의성으로 따로 정함
+  쌍별 비교와 모형 차이는 승산비(OR)와 95% 신뢰구간도 제시
+- 셀 보정 `LOGIT_CC = 0.5`: 모든 셀의 전치 수에 0.5, 반복 수에 1 을 더함 (Haldane–Anscombe 보정)
+  전치 0% 셀이 있으면 로짓이 무한대가 되어 검정이 계산되지 않는 분리 문제를 막음 (포화 모형에서 Firth 벌점 최대우도와 같음)
+- `anova_vs_logit.csv`: 효과마다 분산분석과 로지스틱의 유의성 판정 비교
+  (두 방법은 척도가 달라 — 확률 vs 로짓 — 상호작용의 결론이 다를 수 있음)
+- 그림: 02·03번과 같은 배치. 값은 로짓 추정값을 비율로 되돌린 값 ±95% CI, 패널 표기는 χ²
+
 ## 출력 (`R_thesis/output/`)
 
 - `summary_gpcm.txt`, `summary_nrm_transposition.txt`, `summary_nrm_error.txt` — 분석마다 삼원상호작용 결과와 진행한 후속분석
@@ -65,6 +80,7 @@ source("R_thesis/run_all.R", encoding = "UTF-8")
   - `nrm_transposition` (혼합분산분석, 모형 비교, 채점함수 전치 비율)
   - `nrm_all_*`, `nrm_excl_extreme_*`, `nrm_excl_sfrev_*` (Bias·RMSE × b1~b4)
   - `nrm_exclusions` (조건별 제외 반복 수·비율), `compare_error` (GPCM 과 NRM 세 집합 비교 그림)
+  - `gpcm_transposition_logit`, `nrm_transposition_logit` (로지스틱 회귀 버전, `summary_transposition_logit.txt`)
 
 | 표 | 내용 |
 |---|---|

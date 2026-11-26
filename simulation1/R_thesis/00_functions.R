@@ -139,7 +139,7 @@ anova_effects <- function(fit) {
     cbind(term = tm, test_L(fit, build_L(fit, s$sf, s$int, s$mean)))
   }))
 }
-is_sig <- function(row) nrow(row) == 1 && row$p < ALPHA && row$peta2 >= MIN_PETA2
+is_sig <- function(row) nrow(row) == 1 && row$p < ALPHA && (is.na(row$peta2) || row$peta2 >= MIN_PETA2)
 
 # =============================================================================
 # 3. 후속분석 (채점함수 간격 중심, 3원 분산분석)
@@ -181,58 +181,72 @@ cld_letters <- function(levels, means, pw) {
   lets[levels]
 }
 
-followup_between <- function(fit, eff) {
+# 후속분석 공통 절차 — 검정 방법만 바꿔 끼움 (분산분석 F / 로지스틱 우도비 χ²)
+#   lev    : 요인 수준 목록
+#   eff    : 효과 검정표 (term, p, peta2 — 로지스틱은 peta2 = NA)
+#   tester : 대비 행렬 L → 검정 결과 data.frame (p 열 포함)
+#   pairer : (int, mean) → 채점함수 간격 쌍별 비교 data.frame (level_a, level_b, p, p_adj)
+#   forced : list(type, two) — 정해진 후속분석을 그대로 진행 (NULL = eff 의 유의성으로 판단)
+followup_core <- function(lev, eff, tester, pairer, forced = NULL) {
   row <- function(tm) eff[eff$term == tm, ]
-  res <- list(type = "none", sme = NULL, pairs = NULL, sint = NULL, note = "")
-  lv <- fit$lev
-  if (is_sig(row("sf:int:mean"))) {
-    res$type <- "three_way"
-    cmb <- expand.grid(int = lv$int, mean = lv$mean, stringsAsFactors = FALSE)
+  res <- list(type = "none", two = character(0), sme = NULL, pairs = NULL, sint = NULL, note = "")
+  if (is.null(forced)) {
+    two <- c("sf:int", "sf:mean")[c(is_sig(row("sf:int")), is_sig(row("sf:mean")))]
+    type <- if (is_sig(row("sf:int:mean"))) "three_way" else if (length(two)) "two_way"
+            else if (is_sig(row("sf"))) "main" else "none"
+    if (type != "two_way") two <- character(0)
+  } else {
+    type <- forced$type; two <- forced$two
+  }
+  res$type <- type; res$two <- two
+  L_of <- function(sf, int, mean) build_L(list(lev = lev), sf, int, mean)
+
+  if (type == "three_way") {
+    cmb <- expand.grid(int = lev$int, mean = lev$mean, stringsAsFactors = FALSE)
     res$sme <- bind_rows(lapply(seq_len(nrow(cmb)), function(i)
-      cbind(int = cmb$int[i], mean = cmb$mean[i], test_L(fit, build_L(fit, "C", cmb$int[i], cmb$mean[i])))))
+      cbind(int = cmb$int[i], mean = cmb$mean[i], tester(L_of("C", cmb$int[i], cmb$mean[i])))))
     res$sme$p_adj <- p.adjust(res$sme$p, P_ADJUST)
     res$pairs <- bind_rows(lapply(seq_len(nrow(cmb)), function(i)
-      cbind(int = cmb$int[i], mean = cmb$mean[i], pairwise_sf(fit, cmb$int[i], cmb$mean[i]))))
-    s1 <- bind_rows(lapply(lv$mean, function(m)
-      cbind(effect = "sf:int", at_factor = "mean", at = m, test_L(fit, build_L(fit, "C", "C", m)))))
-    s2 <- bind_rows(lapply(lv$int, function(i)
-      cbind(effect = "sf:mean", at_factor = "int", at = i, test_L(fit, build_L(fit, "C", i, "C")))))
+      cbind(int = cmb$int[i], mean = cmb$mean[i], pairer(cmb$int[i], cmb$mean[i]))))
+    s1 <- bind_rows(lapply(lev$mean, function(m)
+      cbind(effect = "sf:int", at_factor = "mean", at = m, tester(L_of("C", "C", m)))))
+    s2 <- bind_rows(lapply(lev$int, function(i)
+      cbind(effect = "sf:mean", at_factor = "int", at = i, tester(L_of("C", i, "C")))))
     s1$p_adj <- p.adjust(s1$p, P_ADJUST); s2$p_adj <- p.adjust(s2$p, P_ADJUST)
     res$sint <- bind_rows(s1, s2)
     res$note <- "삼원상호작용 유의 → 단순주효과(9개 조합) + 단순상호작용(문항 심각도별 채점함수×경계모수 간격, 경계모수 간격별 채점함수×문항 심각도)"
-    return(res)
-  }
-  two <- c("sf:int", "sf:mean")[c(is_sig(row("sf:int")), is_sig(row("sf:mean")))]
-  if (length(two)) {
-    res$type <- "two_way"
+  } else if (type == "two_way") {
     res$sme <- bind_rows(lapply(two, function(tm) {
       m <- setdiff(TERMS[[tm]], "sf")
-      out <- bind_rows(lapply(lv[[m]], function(l) {
+      out <- bind_rows(lapply(lev[[m]], function(l) {
         s <- list(int = "avg", mean = "avg"); s[[m]] <- l
-        cbind(effect = tm, at_factor = m, at = l, test_L(fit, build_L(fit, "C", s$int, s$mean)))
+        cbind(effect = tm, at_factor = m, at = l, tester(L_of("C", s$int, s$mean)))
       }))
       out$p_adj <- p.adjust(out$p, P_ADJUST)
       out
     }))
     res$pairs <- bind_rows(lapply(two, function(tm) {
       m <- setdiff(TERMS[[tm]], "sf")
-      bind_rows(lapply(lv[[m]], function(l) {
+      bind_rows(lapply(lev[[m]], function(l) {
         s <- list(int = "avg", mean = "avg"); s[[m]] <- l
-        cbind(effect = tm, at_factor = m, at = l, pairwise_sf(fit, s$int, s$mean))
+        cbind(effect = tm, at_factor = m, at = l, pairer(s$int, s$mean))
       }))
     }))
     res$note <- sprintf("채점함수 포함 이원상호작용 유의 (%s) → 상대 변인 수준별 채점함수 간격의 단순주효과",
                         paste(vapply(two, term_label, ""), collapse = ", "))
-    return(res)
-  }
-  if (is_sig(row("sf"))) {
-    res$type  <- "main"
-    res$pairs <- pairwise_sf(fit)
+  } else if (type == "main") {
+    res$pairs <- pairer("avg", "avg")
     res$note  <- "채점함수 간격 주효과만 유의 → 사후검정(쌍별 비교)"
-    return(res)
+  } else {
+    res$note <- "채점함수 간격의 주효과·상호작용 모두 유의하지 않음 → 후속분석 없음"
   }
-  res$note <- "채점함수 간격의 주효과·상호작용 모두 유의하지 않음 → 후속분석 없음"
+  if (!is.null(forced)) res$note <- paste0("[분산분석과 같은 후속분석] ", res$note)
   res
+}
+
+followup_between <- function(fit, eff, forced = NULL) {
+  followup_core(fit$lev, eff, function(L) test_L(fit, L),
+                function(int, mean) pairwise_sf(fit, int, mean), forced)
 }
 
 # =============================================================================
@@ -265,17 +279,23 @@ mixed_anova <- function(pairs_df) {
                          err[2, ]))
 }
 
+# 모형이 들어간 효과 이름 → 그 효과에 들어간 개체간 변인
+model_factors <- function(tm) if (tm == "model") character(0) else TERMS[[sub("^model:", "", tm)]]
+# 유의한 효과 중 더 높은 차수의 유의한 효과에 포함되지 않는 최고차 효과
+highest_model_terms <- function(sig_terms) {
+  Filter(function(tm) !any(vapply(setdiff(sig_terms, tm), function(o)
+    all(model_factors(tm) %in% model_factors(o)) && length(model_factors(o)) > length(model_factors(tm)),
+    logical(1))), sig_terms)
+}
+
 # 모형이 들어간 유의한 효과 중 최고차 효과마다: 그 효과의 다른 변인 수준 조합별로 모형 차이(NRM − GPCM) 검정
 followup_mixed <- function(mx) {
   tab <- mx$table %>% filter(part == "개체내", !grepl("^error", term))
   sig_terms <- tab$term[tab$p < ALPHA & tab$peta2 >= MIN_PETA2]
-  factors_of <- function(tm) if (tm == "model") character(0) else TERMS[[sub("^model:", "", tm)]]
-  highest <- Filter(function(tm) !any(vapply(setdiff(sig_terms, tm), function(o)
-    all(factors_of(tm) %in% factors_of(o)) && length(factors_of(o)) > length(factors_of(tm)), logical(1))),
-    sig_terms)
+  highest <- highest_model_terms(sig_terms)
   if (!length(highest)) return(list(highest = character(0), sme = NULL))
   sme <- bind_rows(lapply(highest, function(tm) {
-    fs  <- factors_of(tm)
+    fs  <- model_factors(tm)
     cmb <- if (length(fs)) expand.grid(mx$fw$lev[fs], stringsAsFactors = FALSE) else data.frame(dummy = 1)
     out <- bind_rows(lapply(seq_len(nrow(cmb)), function(i) {
       s <- list(sf = "avg", int = "avg", mean = "avg")
@@ -471,7 +491,8 @@ plot_sme_lines <- function(em, info, ylab, panel = c("3x3", "1x3", "none"), face
   if (!is.null(annot)) {
     annot <- to_factor_cols(annot)
     p <- p + geom_text(data = annot, aes(x = -Inf, y = Inf, label = label), inherit.aes = FALSE,
-                       hjust = -0.08, vjust = 1.4, size = (FONT_PT - 1) / PT, family = FONT_FAMILY)
+                       hjust = -0.08, vjust = 1.4, size = (FONT_PT - 1) / PT, family = FONT_FAMILY,
+                       parse = any(grepl("^chi\\^2", annot$label)))
   }
   p
 }
@@ -494,7 +515,8 @@ plot_sint_lines <- function(em, info, ylab, line_var, facet_var, annot = NULL) {
   if (!is.null(annot)) {
     annot <- to_factor_cols(annot)
     p <- p + geom_text(data = annot, aes(x = -Inf, y = Inf, label = label), inherit.aes = FALSE,
-                       hjust = -0.08, vjust = 1.4, size = (FONT_PT - 1) / PT, family = FONT_FAMILY)
+                       hjust = -0.08, vjust = 1.4, size = (FONT_PT - 1) / PT, family = FONT_FAMILY,
+                       parse = any(grepl("^chi\\^2", annot$label)))
   }
   p
 }
@@ -584,8 +606,250 @@ run_between_analysis <- function(reps, measure, param, subdir, title) {
                          ifelse(r3$p < .001, "< .001", paste("=", fmt_p(r3$p))), r3$peta2, fu$note))
 }
 
+# 모형 차이(NRM − GPCM) 단순주효과 그림 — 최고차 효과마다 한 장
+#   sme: effect, sf, int, mean, gpcm, nrm (비율), p_adj  /  GPCM 실선·NRM 점선, 표시 = 교정 후 유의
+plot_model_effects <- function(sme, highest, subdir) {
+  for (tm in highest) {
+    fs <- model_factors(tm)
+    d  <- sme %>% filter(effect == tm)
+    long <- bind_rows(d %>% mutate(model = LAB$gpcm, value = 100 * gpcm),
+                      d %>% mutate(model = LAB$nrm,  value = 100 * nrm)) %>%
+      mutate(model = factor(model, levels = c(LAB$gpcm, LAB$nrm)))
+    marks <- d %>% mutate(value = 100 * pmax(gpcm, nrm), label = sig_mark(p_adj))
+    ytop  <- max(100, max(long$value) + 8)
+    if (!length(fs)) {
+      p2 <- ggplot(long, aes(x = model, y = value, fill = model)) +
+        geom_col(width = 0.5, colour = "black", linewidth = 0.3) +
+        geom_text(data = marks, aes(x = 1.5, y = value, label = label), inherit.aes = FALSE,
+                  vjust = -0.8, size = FONT_PT / PT, family = FONT_FAMILY) +
+        scale_fill_manual(values = c("white", "grey40"), guide = "none") +
+        scale_y_continuous(limits = c(0, ytop), expand = expansion(mult = c(0, 0.03))) +
+        labs(x = LAB$model, y = LAB$trans) + theme_thesis()
+      save_fig(p2, subdir, "simple_effects_model", 8, FIG_WIDTH_CM / 2)
+      next
+    }
+    xv <- if ("sf" %in% fs) "sf" else fs[1]
+    others <- setdiff(fs, xv)
+    long[[xv]]  <- factor(long[[xv]],  levels = list(sf = SF_LEVELS, int = INT_LEVELS, mean = MEAN_LEVELS)[[xv]])
+    marks[[xv]] <- factor(marks[[xv]], levels = levels(long[[xv]]))
+    for (f in others) {
+      long[[FACTOR_COL[[f]]]]  <- factor(long[[f]],  levels = list(int = INT_LEVELS, mean = MEAN_LEVELS, sf = SF_LEVELS)[[f]])
+      marks[[FACTOR_COL[[f]]]] <- factor(marks[[f]], levels = levels(long[[FACTOR_COL[[f]]]]))
+    }
+    p2 <- ggplot(long, aes(x = .data[[xv]], y = value, group = model, colour = model, linetype = model, shape = model)) +
+      geom_line(linewidth = 0.75) + geom_point(size = 2.3) +
+      geom_text(data = marks, aes(x = .data[[xv]], y = value, label = label), inherit.aes = FALSE,
+                vjust = -1, size = (FONT_PT - 1) / PT, family = FONT_FAMILY) +
+      series_scales(levels(long$model), LAB$model) +
+      scale_y_continuous(limits = c(0, ytop)) +
+      labs(x = FACTOR_LAB[[xv]], y = LAB$trans) + theme_thesis()
+    h <- 8
+    if (length(others) == 1) {
+      f <- others
+      p2 <- p2 + facet_grid(cols = vars(.data[[FACTOR_COL[[f]]]]),
+                            labeller = labeller(.cols = function(x) paste0(FACTOR_LAB[[f]], " = ", x)))
+      h <- H_1X3
+    } else if (length(others) == 2) {
+      p2 <- p2 + facet_3x3(); h <- H_3X3
+    }
+    w <- if (length(others)) FIG_WIDTH_CM else FIG_WIDTH_CM * 0.6
+    save_fig(p2, subdir, paste0("simple_effects_", gsub(":", "_x_", tm)), h, w)
+  }
+}
+
 write_summary <- function(lines, name) {
   path <- file.path(OUT_DIR, paste0(name, ".txt"))
   writeLines(enc2utf8(lines), path, useBytes = TRUE)
   invisible(path)
+}
+
+# =============================================================================
+# 8. 로지스틱 회귀 (전치 여부 — 분산분석과 같은 가설·같은 후속분석)
+#
+# 3원 개체간 (GPCM): 포화 로지스틱 모형 (셀 로짓 θ_c = logit p_c)
+#   효과 검정 = 대비 Lθ = 0 의 우도비 검정: LR χ² = 2[ℓ(포화) − ℓ(Lθ = 0 제약 하 최대우도)], df = L 의 행 수
+#   → 가중하지 않은 로짓 주변평균에 대한 Type III 우도비 검정 (car::Anova(glm, type = 3, test = "LR"),
+#     합-0 대비와 같음). 제약 하 최대우도는 glm 으로 계산하므로 전치 0% 인 셀이 있어도 검정 가능
+#   단순주효과·단순상호작용·쌍별 비교도 같은 L 로 우도비 검정
+#   효과크기: 승산비(OR, 쌍별 비교), 의사 R² = LR χ² / 영모형 이탈도
+#
+# 4원 혼합 (GPCM vs NRM): 같은 반복을 두 모형으로 추정한 짝 자료 → 반복을 군집으로 둔
+#   GEE 로지스틱 (포화 평균 구조, 로버스트 공분산) 의 Wald χ² 검정
+#   셀마다 두 모형의 로짓과 공분산: Var(θ̂) = 1/(n p(1−p)),
+#                                   Cov(θ̂_G, θ̂_N) = (p_GN − p_G p_N) / (n p_G(1−p_G) p_N(1−p_N))
+#   (p_GN = 두 모형 모두 전치된 비율) — geepack::geeglm 의 로버스트 공분산과 같음
+#   개체간 효과 = 두 모형 로짓 평균, 모형이 들어간 효과 = 로짓 차이 (NRM − GPCM, = log 승산비)
+#
+# 셀 보정 (00_config.R 의 LOGIT_CC, 기본 0.5): 모든 셀에서 전치 수 x → x + 0.5, 반복 수 n → n + 1
+#   (Haldane–Anscombe 보정). 전치 0% 셀의 로짓이 무한대가 되어 검정이 계산되지 않는 분리 문제를 막음
+#   우도비 검정·Wald 검정·승산비·신뢰구간 모두 보정한 값으로 계산. LOGIT_CC = 0 이면 보정하지 않음
+#   (0 일 때도 0%·100% 셀만은 승산비·Wald 계산을 위해 같은 방식으로 보정)
+# =============================================================================
+logit_cells <- function(df, y = "transposed") {
+  d <- data.frame(f_sf = df$f_sf, f_int = df$f_int, f_mean = df$f_mean, y = df[[y]])
+  lev  <- list(sf = levels(d$f_sf), int = levels(d$f_int), mean = levels(d$f_mean))
+  grid <- expand.grid(f_sf = lev$sf, f_int = lev$int, f_mean = lev$mean, stringsAsFactors = FALSE)
+  key  <- factor(paste(d$f_sf, d$f_int, d$f_mean, sep = "|"),
+                 levels = paste(grid$f_sf, grid$f_int, grid$f_mean, sep = "|"))
+  n <- as.numeric(table(key)); x <- as.numeric(tapply(d$y, key, sum)); x[is.na(x)] <- 0
+  if (any(n == 0)) stop("반복이 없는 조건이 있어 로지스틱 회귀를 할 수 없습니다.")
+  lc <- list(lev = lev, grid = grid, n = n, x = x, N = sum(n))
+  lc$D0 <- -2 * ll_binom(sum(x), sum(n), sum(x) / sum(n))   # 영모형(절편만) 이탈도
+  lc
+}
+ll_binom <- function(x, n, p) sum(ifelse(x > 0, x * log(p), 0) + ifelse(n - x > 0, (n - x) * log(1 - p), 0))
+if (!exists("LOGIT_CC")) LOGIT_CC <- 0.5
+adj_p <- function(x, n) {
+  if (LOGIT_CC > 0) return((x + LOGIT_CC) / (n + 2 * LOGIT_CC))
+  ifelse(x == 0 | x == n, (x + 0.5) / (n + 1), x / n)
+}
+
+lr_test <- function(lc, L) {
+  q <- nrow(L); k <- ncol(L)
+  x <- lc$x + LOGIT_CC; n <- lc$n + 2 * LOGIT_CC                     # 셀 보정
+  N <- qr.Q(qr(t(L)), complete = TRUE)[, (q + 1):k, drop = FALSE]   # Lθ = 0 인 θ 공간의 기저
+  fit <- suppressWarnings(glm(cbind(x, n - x) ~ 0 + N, family = binomial(),
+                              control = glm.control(maxit = 200, epsilon = 1e-12)))
+  ll_sat  <- ll_binom(x, n, x / n)
+  ll_null <- ll_binom(sum(x), sum(n), sum(x) / sum(n))
+  ll_h    <- ll_binom(x, n, fitted(fit))
+  # 제약 모형은 영모형(모든 셀 같은 비율)을 포함하므로 ℓ(제약) ≥ ℓ(영모형) 이어야 함 — 아니면 계산 실패
+  if (!fit$converged || ll_h < ll_null - 1e-6)
+    warning(sprintf("로지스틱 우도비 검정 계산이 수렴하지 않았습니다 (df = %d). LOGIT_CC 를 확인하세요.", q))
+  LR <- max(0, 2 * (ll_sat - ll_h))
+  data.frame(chisq = LR, df = q, p = pchisq(LR, q, lower.tail = FALSE), pR2 = LR / lc$D0)
+}
+logit_est <- function(lc, L) {
+  pt <- adj_p(lc$x, lc$n); th <- qlogis(pt); v <- 1 / ((lc$n + 2 * LOGIT_CC) * pt * (1 - pt))
+  est <- sum(L * th); se <- sqrt(sum(L^2 * v))
+  list(est = est, se = se)
+}
+logit_effects <- function(lc) {
+  bind_rows(lapply(names(TERMS), function(tm) {
+    s <- term_spec(TERMS[[tm]])
+    cbind(term = tm, lr_test(lc, build_L(lc, s$sf, s$int, s$mean)), peta2 = NA_real_)
+  }))
+}
+pairwise_sf_logit <- function(lc, int = "avg", mean = "avg") {
+  lv <- lc$lev$sf; cmb <- combn(length(lv), 2)
+  out <- bind_rows(lapply(seq_len(ncol(cmb)), function(j) {
+    v <- numeric(length(lv)); v[cmb[1, j]] <- 1; v[cmb[2, j]] <- -1
+    L <- build_L(lc, v, int, mean); e <- logit_est(lc, L)
+    cbind(level_a = lv[cmb[1, j]], level_b = lv[cmb[2, j]], OR = exp(e$est),
+          OR_lo = exp(e$est - 1.96 * e$se), OR_hi = exp(e$est + 1.96 * e$se), lr_test(lc, L))
+  }))
+  out$p_adj <- p.adjust(out$p, P_ADJUST)
+  out
+}
+followup_logit <- function(lc, eff, forced = NULL) {
+  followup_core(lc$lev, eff, function(L) lr_test(lc, L),
+                function(int, mean) pairwise_sf_logit(lc, int, mean), forced)
+}
+# 그림용: 셀 또는 로짓 주변평균을 비율로 되돌린 값과 95% 신뢰구간
+logit_emm_df <- function(lc, by) {
+  cmb <- expand.grid(lc$lev[by], stringsAsFactors = FALSE)
+  bind_rows(lapply(seq_len(nrow(cmb)), function(i) {
+    s <- list(sf = "avg", int = "avg", mean = "avg")
+    for (f in by) s[[f]] <- cmb[[f]][i]
+    e <- logit_est(lc, build_L(lc, s$sf, s$int, s$mean))
+    cbind(cmb[i, , drop = FALSE], est = plogis(e$est), lo = plogis(e$est - 1.96 * e$se),
+          hi = plogis(e$est + 1.96 * e$se))
+  }))
+}
+# 그림용 χ² 표기 (수식 표기 — 글꼴과 상관없이 위첨자 2 가 보이도록, geom_text(parse = TRUE))
+chi_label <- function(chisq, p_adj) sprintf("chi^2 == \'%s%s\'", formatC(chisq, format = "f", digits = 2, big.mark = ","),
+                                            ifelse(p_adj < ALPHA, sig_mark(p_adj), " (n.s.)"))
+
+fmt_logit_effects <- function(eff, lc) {
+  eff %>% transmute(`변동원` = vapply(term, term_label, ""), `LR χ²` = round(chisq, 2), df,
+                    `유의` = sig_mark(p), p = fmt_p(p), `의사 R²` = round(pR2, 4))
+}
+fmt_logit_sme <- function(sme) {
+  if (is.null(sme) || !nrow(sme)) return(NULL)
+  cond <- if (all(c("int", "mean") %in% names(sme)) && !"at_factor" %in% names(sme))
+    sprintf("%s = %s, %s = %s", LAB$int, sme$int, LAB$mean, sme$mean)
+  else sprintf("%s = %s", FACTOR_LAB[sme$at_factor], sme$at)
+  data.frame(`조건` = cond,
+             `효과` = if ("effect" %in% names(sme)) vapply(sme$effect, term_label, "") else LAB$sf,
+             `LR χ²` = round(sme$chisq, 2), df = sme$df, p = fmt_p(sme$p), `교정 p` = fmt_p(sme$p_adj),
+             `유의(교정)` = sig_mark(sme$p_adj), `의사 R²` = round(sme$pR2, 4), check.names = FALSE)
+}
+fmt_logit_pairs <- function(pw) {
+  if (is.null(pw) || !nrow(pw)) return(NULL)
+  at <- if (all(c("int", "mean") %in% names(pw))) sprintf("%s = %s, %s = %s", LAB$int, pw$int, LAB$mean, pw$mean)
+        else if ("at_factor" %in% names(pw)) sprintf("%s = %s", FACTOR_LAB[pw$at_factor], pw$at) else "전체"
+  data.frame(`조건` = at, `비교` = sprintf("%s %s vs %s", LAB$sf, pw$level_a, pw$level_b),
+             `승산비(OR)` = signif(pw$OR, 4), `OR 95% 하한` = signif(pw$OR_lo, 4), `OR 95% 상한` = signif(pw$OR_hi, 4),
+             `LR χ²` = round(pw$chisq, 2), df = pw$df, p = fmt_p(pw$p), `교정 p` = fmt_p(pw$p_adj),
+             `유의(교정)` = sig_mark(pw$p_adj), check.names = FALSE)
+}
+
+# ── GEE 로지스틱 (GPCM vs NRM 짝 자료) ─────────────────────────────────────
+gee_cells <- function(pairs_df) {
+  lev  <- list(sf = levels(pairs_df$f_sf), int = levels(pairs_df$f_int), mean = levels(pairs_df$f_mean))
+  grid <- expand.grid(f_sf = lev$sf, f_int = lev$int, f_mean = lev$mean, stringsAsFactors = FALSE)
+  key  <- factor(paste(pairs_df$f_sf, pairs_df$f_int, pairs_df$f_mean, sep = "|"),
+                 levels = paste(grid$f_sf, grid$f_int, grid$f_mean, sep = "|"))
+  sm <- function(v) { r <- as.numeric(tapply(v, key, sum)); r[is.na(r)] <- 0; r }
+  n  <- as.numeric(table(key))
+  if (any(n == 0)) stop("반복이 없는 조건이 있어 GEE 로지스틱을 할 수 없습니다.")
+  xg <- sm(pairs_df$y_gpcm); xn <- sm(pairs_df$y_nrm); xb <- sm(pairs_df$y_gpcm * pairs_df$y_nrm)
+  pg <- adj_p(xg, n); pn <- adj_p(xn, n)
+  nc <- n + 2 * LOGIT_CC                                  # 셀 보정한 반복 수
+  vg <- 1 / (nc * pg * (1 - pg)); vn <- 1 / (nc * pn * (1 - pn))
+  cv <- (xb / n - (xg / n) * (xn / n)) / (nc * pg * (1 - pg) * pn * (1 - pn))
+  k <- length(n)
+  th <- as.vector(rbind(qlogis(pg), qlogis(pn)))           # 셀마다 (GPCM, NRM)
+  V  <- matrix(0, 2 * k, 2 * k)
+  for (c in seq_len(k)) {
+    i <- 2 * c - 1
+    V[i, i] <- vg[c]; V[i + 1, i + 1] <- vn[c]; V[i, i + 1] <- V[i + 1, i] <- cv[c]
+  }
+  list(lev = lev, th = th, V = V, n = n)
+}
+# 모형 차원: "avg" = 두 모형 로짓 평균, "C" = NRM − GPCM, "gpcm"/"nrm" = 한 모형
+model_vec <- function(m) switch(m, avg = c(0.5, 0.5), C = c(-1, 1), gpcm = c(1, 0), nrm = c(0, 1))
+build_L2 <- function(gc, model, sf = "avg", int = "avg", mean = "avg") {
+  kronecker(build_L(gc, sf, int, mean), matrix(model_vec(model), nrow = 1))
+}
+wald_test <- function(gc, L) {
+  est <- as.numeric(L %*% gc$th)
+  W <- as.numeric(t(est) %*% solve(L %*% gc$V %*% t(L), est))
+  data.frame(chisq = W, df = nrow(L), p = pchisq(W, nrow(L), lower.tail = FALSE))
+}
+gee_effects <- function(gc) {
+  btw <- bind_rows(lapply(names(TERMS), function(tm) {
+    s <- term_spec(TERMS[[tm]])
+    cbind(part = "개체간", term = tm, source = term_label(tm), wald_test(gc, build_L2(gc, "avg", s$sf, s$int, s$mean)))
+  }))
+  win <- bind_rows(
+    cbind(part = "개체내", term = "model", source = LAB$model, wald_test(gc, build_L2(gc, "C"))),
+    bind_rows(lapply(names(TERMS), function(tm) {
+      s <- term_spec(TERMS[[tm]])
+      cbind(part = "개체내", term = paste0("model:", tm), source = paste(LAB$model, term_label(tm), sep = " × "),
+            wald_test(gc, build_L2(gc, "C", s$sf, s$int, s$mean)))
+    })))
+  bind_rows(btw, win)
+}
+# highest: 단순주효과를 볼 최고차 효과 (분산분석과 같은 효과로 고정하거나 GEE 결과로 정함)
+followup_gee <- function(gc, highest) {
+  if (!length(highest)) return(NULL)
+  bind_rows(lapply(highest, function(tm) {
+    fs  <- model_factors(tm)
+    cmb <- if (length(fs)) expand.grid(gc$lev[fs], stringsAsFactors = FALSE) else data.frame(dummy = 1)
+    out <- bind_rows(lapply(seq_len(nrow(cmb)), function(i) {
+      s <- list(sf = "avg", int = "avg", mean = "avg")
+      for (f in fs) s[[f]] <- cmb[[f]][i]
+      Ld <- build_L2(gc, "C", s$sf, s$int, s$mean)
+      d  <- as.numeric(Ld %*% gc$th); se <- sqrt(as.numeric(Ld %*% gc$V %*% t(Ld)))
+      g  <- plogis(as.numeric(build_L2(gc, "gpcm", s$sf, s$int, s$mean) %*% gc$th))
+      nn <- plogis(as.numeric(build_L2(gc, "nrm",  s$sf, s$int, s$mean) %*% gc$th))
+      data.frame(effect = tm, sf = if ("sf" %in% fs) s$sf else "", int = if ("int" %in% fs) s$int else "",
+                 mean = if ("mean" %in% fs) s$mean else "", gpcm = g, nrm = nn,
+                 OR = exp(d), OR_lo = exp(d - 1.96 * se), OR_hi = exp(d + 1.96 * se),
+                 chisq = (d / se)^2, df = 1, p = pchisq((d / se)^2, 1, lower.tail = FALSE))
+    }))
+    out$p_adj <- p.adjust(out$p, P_ADJUST)
+    out
+  }))
 }
