@@ -669,7 +669,7 @@ write_summary <- function(lines, name) {
 # 3원 개체간 (GPCM): 포화 로지스틱 모형 (셀 로짓 θ_c = logit p_c)
 #   효과 검정 = 대비 Lθ = 0 의 우도비 검정: LR χ² = 2[ℓ(포화) − ℓ(Lθ = 0 제약 하 최대우도)], df = L 의 행 수
 #   → 가중하지 않은 로짓 주변평균에 대한 Type III 우도비 검정 (car::Anova(glm, type = 3, test = "LR"),
-#     합-0 대비와 같음). 제약 하 최대우도는 glm 으로 계산하므로 전치 0% 인 셀이 있어도 검정 가능
+#     합-0 대비와 같음). 제약 하 최대우도는 뉴턴-랩슨으로 직접 계산 (전치가 0%·100% 에 가까운 셀이 있어도 수렴)
 #   단순주효과·단순상호작용·쌍별 비교도 같은 L 로 우도비 검정
 #   효과크기: 승산비(OR, 쌍별 비교), 의사 R² = LR χ² / 영모형 이탈도
 #
@@ -704,19 +704,45 @@ adj_p <- function(x, n) {
   ifelse(x == 0 | x == n, (x + 0.5) / (n + 1), x / n)
 }
 
+# 로짓 θ 에서의 이항 로그우도 (극단적인 θ 에서도 안정적으로 계산)
+ll_theta <- function(x, n, th) sum(x * plogis(th, log.p = TRUE) + (n - x) * plogis(-th, log.p = TRUE))
+
+# Lθ = 0 제약 하 최대우도: θ = Nγ (N = 제약 공간의 정규직교 기저), 뉴턴-랩슨 + 걸음 크기 조절
+#   로그우도가 θ 에 대해 오목하므로 최댓값은 하나 — 포화 모형 로짓을 제약 공간에 사영한 값에서 출발
+constrained_max <- function(x, n, N, max_iter = 500, tol = 1e-10) {
+  th0 <- qlogis((x + 0.5) / (n + 1))
+  g  <- as.numeric(crossprod(N, th0))
+  ll <- ll_theta(x, n, as.numeric(N %*% g))
+  converged <- FALSE
+  for (it in seq_len(max_iter)) {
+    p    <- plogis(as.numeric(N %*% g))
+    grad <- as.numeric(crossprod(N, x - n * p))
+    H    <- crossprod(N, N * (n * p * (1 - p)))
+    step <- tryCatch(solve(H, grad), error = function(e) grad)
+    t <- 1
+    repeat {
+      g_new  <- g + t * step
+      ll_new <- ll_theta(x, n, as.numeric(N %*% g_new))
+      if ((is.finite(ll_new) && ll_new >= ll - 1e-12) || t < 1e-12) break
+      t <- t / 2
+    }
+    g <- g_new; ll <- ll_new
+    if (max(abs(t * step)) < tol || max(abs(grad)) < 1e-8) { converged <- TRUE; break }
+  }
+  list(ll = ll, converged = converged)
+}
+
 lr_test <- function(lc, L) {
   q <- nrow(L); k <- ncol(L)
   x <- lc$x + LOGIT_CC; n <- lc$n + 2 * LOGIT_CC                     # 셀 보정
   N <- qr.Q(qr(t(L)), complete = TRUE)[, (q + 1):k, drop = FALSE]   # Lθ = 0 인 θ 공간의 기저
-  fit <- suppressWarnings(glm(cbind(x, n - x) ~ 0 + N, family = binomial(),
-                              control = glm.control(maxit = 200, epsilon = 1e-12)))
+  fit <- constrained_max(x, n, N)
   ll_sat  <- ll_binom(x, n, x / n)
   ll_null <- ll_binom(sum(x), sum(n), sum(x) / sum(n))
-  ll_h    <- ll_binom(x, n, fitted(fit))
   # 제약 모형은 영모형(모든 셀 같은 비율)을 포함하므로 ℓ(제약) ≥ ℓ(영모형) 이어야 함 — 아니면 계산 실패
-  if (!fit$converged || ll_h < ll_null - 1e-6)
+  if (!fit$converged || fit$ll < ll_null - 1e-6)
     warning(sprintf("로지스틱 우도비 검정 계산이 수렴하지 않았습니다 (df = %d). LOGIT_CC 를 확인하세요.", q))
-  LR <- max(0, 2 * (ll_sat - ll_h))
+  LR <- max(0, 2 * (ll_sat - fit$ll))
   data.frame(chisq = LR, df = q, p = pchisq(LR, q, lower.tail = FALSE), pR2 = LR / lc$D0)
 }
 logit_est <- function(lc, L) {
