@@ -1,0 +1,107 @@
+# =============================================================================
+# 04_nrm_error.R  (simulation1/R_thesis)
+# NRM 추정 결과의 Bias, RMSE — 반복 집합 세 가지로 나눠 각각 3원 분산분석과 후속분석 (GPCM 과 같은 절차)
+#
+# 반복 집합 (00_config.R)
+#   all          : 수렴하고 b1~b4 가 계산된 반복 전체
+#   excl_extreme : 극단값 제외 — |b̂_k − b_k| ≥ EXTREME_CUT (기본 10)
+#                  EXTREME_UNIT = "rep"  : b1~b4 중 하나라도 극단값이면 반복 전체 제외 (기본)
+#                                 "param": 분석하는 경계모수 값만 보고 제외
+#   excl_sfrev   : 채점함수 전치 반복만 제외 — ak_k − ak_{k−1} ≤ 0 (k ∈ SF_REV_POSITIONS) 이 하나라도 있음
+#
+# 출력 (R_thesis/output/)
+#   tables/nrm_<집합>_bias_b<k>/, tables/nrm_<집합>_rmse_b<k>/ — 02_gpcm.R 과 같은 표
+#   figures/nrm_<집합>_bias_b<k>/, figures/nrm_<집합>_rmse_b<k>/ — 02_gpcm.R 과 같은 그림
+#   tables/nrm_exclusions/exclusions.csv — 조건별 집합마다 남은 반복 수·제외 비율
+#   figures/compare_error/compare_<bias|rmse>_b<k>.png        GPCM 과 NRM 세 집합을 한 그림에 (3×3)
+#   figures/compare_error/compare_<bias|rmse>_b<k>_no_all.png  위에서 NRM(전체) 를 뺀 판 (축이 극단값에 끌려가지 않음)
+#   tables/anova_overview_nrm_error.csv, summary_nrm_error.txt
+# =============================================================================
+
+source("R_thesis/00_functions.R", encoding = "UTF-8")
+message("[04] NRM Bias·RMSE (세 반복 집합)")
+
+if (!file.exists(file.path(DATA_DIR, "nrm_item1.rds"))) {
+  message("  NRM 자료 없음 → 건너뜀 (R/15_nrm_estimation.R, R_thesis/01_collect_data.R 먼저 실행)")
+} else {
+
+nrm <- prepare_reps(readRDS(file.path(DATA_DIR, "nrm_item1.rds")))
+dak <- cbind(nrm$ak1 - nrm$ak0, nrm$ak2 - nrm$ak1, nrm$ak3 - nrm$ak2, nrm$ak4 - nrm$ak3)
+nrm$sf_rev <- apply(dak[, SF_REV_POSITIONS, drop = FALSE] <= 0, 1, any)
+abs_err <- abs(as.matrix(nrm[, paste0("err_b", 1:4)]))
+nrm$extreme_rep <- apply(abs_err >= EXTREME_CUT, 1, any)
+gpcm <- prepare_reps(readRDS(file.path(DATA_DIR, "gpcm_item1.rds")))
+
+SETS <- c(all = LAB$set_all, excl_extreme = LAB$set_excl_extreme, excl_sfrev = LAB$set_excl_sfrev)
+set_reps <- function(set, param) {
+  switch(set,
+         all = nrm,
+         excl_extreme = if (EXTREME_UNIT == "rep") nrm[!nrm$extreme_rep, ]
+                        else nrm[abs(nrm[[paste0("err_", param)]]) < EXTREME_CUT, ],
+         excl_sfrev = nrm[!nrm$sf_rev, ])
+}
+
+# ── 제외 현황 ───────────────────────────────────────────────────────────────
+excl <- nrm %>% group_by(f_sf, f_int, f_mean) %>%
+  summarise(n = n(), ext_rep = sum(extreme_rep), sfrev = sum(sf_rev),
+            across(all_of(paste0("err_", PARAMS)), ~ sum(abs(.x) >= EXTREME_CUT), .names = "ext_{.col}"),
+            .groups = "drop")
+excl_tab <- excl %>% transmute(`채점함수 간격` = f_sf, `경계모수 간격` = f_int, `문항 심각도` = f_mean,
+                               `전체 반복` = n,
+                               `극단값 반복 수` = ext_rep, `극단값 제외 비율(%)` = round(100 * ext_rep / n, 2),
+                               `채점함수 전치 반복 수` = sfrev, `채점함수 전치 제외 비율(%)` = round(100 * sfrev / n, 2))
+for (pm in PARAMS) excl_tab[[sprintf("%s 극단값 수", pm)]] <- excl[[paste0("ext_err_", pm)]]
+save_table(excl_tab, "nrm_exclusions", "exclusions")
+message(sprintf("  전체 %d 반복 | 극단값(|오차| ≥ %g) 반복 %d (%.1f%%) | 채점함수 전치 반복 %d (%.1f%%)",
+                nrow(nrm), EXTREME_CUT, sum(nrm$extreme_rep), 100 * mean(nrm$extreme_rep),
+                sum(nrm$sf_rev), 100 * mean(nrm$sf_rev)))
+
+# ── 집합 × 경계모수 × Bias·RMSE 분석 ───────────────────────────────────────
+results <- list()
+for (set in names(SETS)) for (pm in PARAMS) for (ms in c("bias", "rmse")) {
+  r <- set_reps(set, pm)
+  key <- sprintf("nrm_%s_%s_%s", set, ms, pm)
+  results[[key]] <- tryCatch(
+    run_between_analysis(r, ms, pm, key, sprintf("%s %s %s", SETS[[set]], ifelse(ms == "bias", "Bias", "RMSE"), pm)),
+    error = function(e) { message("  [오류] ", key, ": ", conditionMessage(e)); NULL })
+}
+results <- Filter(Negate(is.null), results)
+
+overview <- bind_rows(lapply(results, `[[`, "overview")) %>%
+  transmute(`분석` = analysis, `변동원` = source, df1, df2, F = round(F, 2), `유의` = sig_mark(p), p = fmt_p(p),
+            `편η²` = round(peta2, 4))
+save_table(overview, ".", "anova_overview_nrm_error")
+
+# ── GPCM 과 NRM 세 집합 비교 그림 ──────────────────────────────────────────
+SERIES <- c(LAB$gpcm, unname(SETS))
+for (pm in PARAMS) for (ms in c("bias", "rmse")) {
+  info <- measure_info(ms)
+  d <- bind_rows(describe_cells(gpcm, ms, pm) %>% mutate(series = LAB$gpcm),
+                 bind_rows(lapply(names(SETS), function(s)
+                   describe_cells(set_reps(s, pm), ms, pm) %>% mutate(series = SETS[[s]])))) %>%
+    mutate(series = factor(series, levels = SERIES))
+  for (variant in c("all", "no_all")) {
+    dd <- if (variant == "all") d else d %>% filter(series != LAB$set_all) %>% droplevels()
+    pd <- position_dodge(width = 0.3)
+    p <- ggplot(dd, aes(x = f_sf, y = value, group = series, colour = series, linetype = series, shape = series)) +
+      { if (info$zero) geom_hline(yintercept = 0, colour = "grey55", linewidth = 0.4) } +
+      geom_line(linewidth = 0.7, position = pd) + geom_point(size = 2.1, position = pd) +
+      series_scales(SERIES, NULL) +
+      coord_cartesian(ylim = pad_range(dd$value, include0 = info$zero)) +
+      facet_3x3() + labs(x = LAB$sf, y = paste0(info$lab, " (", pm, ")")) + theme_thesis() +
+      guides(colour = guide_legend(nrow = 2, byrow = TRUE), linetype = guide_legend(nrow = 2, byrow = TRUE),
+             shape = guide_legend(nrow = 2, byrow = TRUE))
+    save_fig(p, "compare_error", sprintf("compare_%s_%s%s", ms, pm, ifelse(variant == "all", "", "_no_all")),
+             H_3X3 + 1)
+  }
+}
+
+summ <- c(sprintf("NRM Bias·RMSE 분석 요약 — α = %.2f, 교정 = %s, 극단값 기준 |오차| ≥ %g (%s 단위), 채점함수 전치 위치 k = %s",
+                  ALPHA, P_ADJUST, EXTREME_CUT, ifelse(EXTREME_UNIT == "rep", "반복", "경계모수 값"),
+                  paste(SF_REV_POSITIONS, collapse = ",")),
+          sprintf("  전체 %d 반복: 극단값 반복 %d (%.1f%%), 채점함수 전치 반복 %d (%.1f%%)",
+                  nrow(nrm), sum(nrm$extreme_rep), 100 * mean(nrm$extreme_rep), sum(nrm$sf_rev), 100 * mean(nrm$sf_rev)),
+          "", vapply(results, `[[`, "", "summary"))
+write_summary(summ, "summary_nrm_error")
+message(paste(summ, collapse = "\n"))
+}

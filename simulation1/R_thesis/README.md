@@ -1,0 +1,94 @@
+# R_thesis: 학위논문 결과 분석 (simulation1, 정규분포 27개 조건)
+
+연구 가설 검증 절차대로 분산분석·후속분석을 하고, 논문에 넣을 표(CSV)와 그림(PNG)을 만듭니다.
+
+## 실행
+
+```r
+setwd("경로/simulation1")
+source("R_thesis/run_all.R", encoding = "UTF-8")
+```
+
+먼저 필요한 것: GPCM 추정(`R/06_main.R`), NRM 추정(`R/15_nrm_estimation.R`).
+설정만 바꿔 다시 분석할 때는 `run_all.R` 의 `COLLECT <- FALSE` 로 결과 파일 읽기를 건너뜁니다.
+필요한 패키지: dplyr, tidyr, ggplot2, scales, ragg (없으면 자동 설치), data.table (있으면 빠름)
+
+| 스크립트 | 내용 |
+|---|---|
+| `01_collect_data.R` | 정규분포 27개 조건의 문항 1 GPCM·NRM 추정값을 모음 |
+| `02_gpcm.R` | GPCM 전치 비율, b1~b4 Bias·RMSE — 3원 분산분석과 후속분석 |
+| `03_nrm_transposition.R` | 전치 비율 GPCM vs NRM — 사원혼합분산분석, 채점함수 전치로 인한 전치 비율 |
+| `04_nrm_error.R` | NRM b1~b4 Bias·RMSE — 전체 / 극단값 제외 / 채점함수 전치 제외 각각 3원 분산분석과 후속분석 |
+
+## 분석 방법
+
+**분산분석:** 채점함수 간격(3) × 경계모수 간격(3) × 문항 심각도(3), 반복(조건당 약 1000개) 단위 자료
+- 종속변인: 전치 = 전치 여부 0/1 (셀 평균 = 전치 비율), Bias = b̂ − b, RMSE = (b̂ − b)² (셀 평균 = MSE, √ = RMSE; `RMSE_DV`)
+- Type III (가중하지 않은 주변평균 비교). 반복 수가 조건마다 달라도 `car::Anova(type = 3)` 와 같은 값 (검증함)
+- 효과크기: η², 편η²
+
+**후속분석** (채점함수 간격 중심, `00_functions.R` 3절)
+
+| 유의한 효과 | 후속분석 |
+|---|---|
+| 삼원상호작용 | 단순주효과: 경계모수 간격 × 문항 심각도 9개 조합마다 채점함수 간격의 효과 + 쌍별 비교 |
+| | 단순상호작용: 문항 심각도 수준마다 채점함수 × 경계모수 간격, 경계모수 간격 수준마다 채점함수 × 문항 심각도 |
+| 채점함수 포함 이원상호작용만 | 상대 변인 수준마다 채점함수 간격의 단순주효과 + 쌍별 비교 |
+| 채점함수 주효과만 | 채점함수 간격 사후검정 (쌍별 비교) |
+
+- 오차항: 전체 모형의 MSE (pooled error)
+- 다중비교 교정: Dunn(Bonferroni) — 단순주효과 묶음(9개 또는 3개), 쌍별 비교는 한 조건 안의 3쌍 (`P_ADJUST` 로 "holm" 가능)
+- 그림의 문자(a, b, c): 같은 문자를 공유하는 채점함수 간격끼리는 교정 후 차이가 유의하지 않음
+- 반복 수가 많아 작은 효과도 유의하므로, 효과크기 기준을 두려면 `MIN_PETA2` (예: 0.01)
+
+**사원혼합분산분석 (전치 비율, GPCM vs NRM)**
+- 같은 응답 자료를 두 모형으로 추정 → 반복을 개체, 추정 모형을 개체내 요인(2수준)으로 둠 (두 모형 모두 분석 가능한 반복만)
+- 개체내 요인이 2수준이므로 두 모형 평균의 분산분석(개체간 효과)과 차이(NRM − GPCM)의 분산분석(모형이 들어간 효과)으로 계산
+  — `aov(... + Error(개체/모형))` 와 F·SS 가 같음 (검증함)
+- 후속분석: 모형이 들어간 유의한 효과 중 최고차 효과마다, 그 효과의 다른 변인 수준 조합별로 모형 차이 검정 (교정 포함)
+- 채점함수 전치로 인한 전치: NRM 전치 반복 중 추정 채점함수에 ak_k − ak_{k−1} ≤ 0 이 있는 비율 (`SF_REV_POSITIONS`)
+
+**NRM Bias·RMSE 반복 집합**
+
+| 집합 | 제외 |
+|---|---|
+| NRM(전체) | 없음 (수렴하고 b1~b4 가 계산된 반복 전체) |
+| NRM(극단값 제외) | \|b̂_k − b_k\| ≥ 10 (`EXTREME_CUT`). 기본은 b1~b4 중 하나라도 해당하면 반복 전체 제외 (`EXTREME_UNIT = "param"` 이면 그 경계모수 값만) |
+| NRM(채점함수 전치 제외) | 추정 채점함수에 전치가 있는 반복만 제외 |
+
+## 출력 (`R_thesis/output/`)
+
+- `summary_gpcm.txt`, `summary_nrm_transposition.txt`, `summary_nrm_error.txt` — 분석마다 삼원상호작용 결과와 진행한 후속분석
+- `tables/anova_overview_*.csv` — 모든 분석의 분산분석 결과를 한 표에 (취사선택용)
+- 분석마다 폴더 하나 (`tables/<분석>/`, `figures/<분석>/`)
+  - `gpcm_transposition`, `gpcm_bias_b1` ~ `gpcm_rmse_b4`
+  - `nrm_transposition` (혼합분산분석, 모형 비교, 채점함수 전치 비율)
+  - `nrm_all_*`, `nrm_excl_extreme_*`, `nrm_excl_sfrev_*` (Bias·RMSE × b1~b4)
+  - `nrm_exclusions` (조건별 제외 반복 수·비율), `compare_error` (GPCM 과 NRM 세 집합 비교 그림)
+
+| 표 | 내용 |
+|---|---|
+| `descriptive.csv` | 조건별 반복 수와 값 (전치 비율 %, Bias, RMSE) |
+| `anova.csv` | 3원 분산분석 표 (SS, df, MS, F, p, η², 편η²) |
+| `simple_main_effects.csv` | 단순주효과 (F, p, 교정 p) |
+| `simple_interactions.csv` | 단순상호작용 (삼원상호작용 유의 시) |
+| `pairwise.csv` | 채점함수 간격 쌍별 비교 (평균 차이는 분석 척도: 전치 %p, Bias, RMSE 는 제곱오차) |
+| `mixed_anova.csv`, `simple_effects_model.csv`, `sf_reversal.csv` | 사원혼합분산분석, 모형 차이 단순주효과, 채점함수 전치 비율 |
+
+| 그림 | 내용 |
+|---|---|
+| `descriptive_3x3.png` | 조건별 값 |
+| `simple_main_effects_3x3.png` | 삼원상호작용 유의 시: 조건별 추정값 ±95% CI, 패널마다 단순주효과 F(교정 후 유의 표시), 문자 = 쌍별 비교 |
+| `simple_interaction_sf_x_int_by_mean.png` 등 | 단순상호작용 그림 (패널의 F = 단순상호작용 검정) |
+| `simple_main_effects_by_*.png`, `posthoc_sf.png` | 이원상호작용만 / 주효과만 유의할 때 |
+| `comparison_3x3.png` | 전치 비율: GPCM(흰 막대) vs NRM(회색 = 채점함수 전치 없음, 검정 = 채점함수 전치 동반) |
+| `simple_effects_model_x_*.png` | 모형 차이 단순주효과 (GPCM 실선·NRM 점선, 별표 = 교정 후 유의) |
+| `compare_<bias/rmse>_b<k>.png`, `_no_all.png` | GPCM 과 NRM 세 집합 비교 (`_no_all` = NRM(전체) 제외판) |
+
+## 그림 규칙
+
+- 모든 3×3 그림: 행 = 문항 심각도, 열 = 경계모수 간격, x축 = 채점함수 간격 (`PANEL_ROW` 로 행·열 바꿈)
+- 폭 16 cm 로 저장 (`FIG_WIDTH_CM`) — 한글에서 **원래 크기(100%)로 넣으면 글씨가 12pt** (`FONT_PT`)
+  다른 폭으로 넣으면 글씨도 같은 비율로 바뀜 (예: 12 cm 로 줄이면 9pt). 해상도 600 dpi
+- 흑백 인쇄: 계열마다 명도(검정·짙은 회색·옅은 회색)와 선 모양(실선·파선·점선·일점쇄선), 점 모양이 모두 다름
+- 라벨은 한국어 (Bias, RMSE, GPCM, NRM, F 만 영문)
