@@ -65,11 +65,18 @@ DPI          <- 600
 #   묶음 A: GPCM, NRM(극단값 제외)                    — 값의 규모가 비슷해 한 축에 담김
 #   묶음 B: NRM(전체), NRM(채점함수 전치 제외)        — 극단값(|오차| ≥ EXTREME_CUT)이 남아 값이 큼
 #   NULL 이면 그 묶음의 모든 그림 값(조건별 Bias·RMSE)으로 공통 범위를 자동으로 정함
-#   실제 최솟값·최댓값과 범위 밖 값 수: R_thesis/output/y_axis_report_*.txt
+#   "direction" (Bias 만): 분석마다 27개 조건 Bias 를 보고 BIAS_DIR_LIMITS 중 하나를 고름
+#       0 위로 가장 큰 값 > 0 아래로 가장 큰 값(절댓값) → 과대추정 경향 → over
+#       그 반대                                          → 과소추정 경향 → under
+#       짧은 쪽(0.5) 밖으로 나가는 조건이 있으면 (양쪽 모두 0.5 를 넘으면) → 대칭 sym
+#   실제 최솟값·최댓값, 고른 방향, 범위 밖 값 수: R_thesis/output/y_axis_report_*.txt
 Y_LIMITS <- list(
-  A = list(bias = c(-1.5, 0.5), rmse = c(0, 3)),
+  A = list(bias = "direction", rmse = c(0, 3)),
   B = list(bias = NULL,         rmse = NULL)
 )
+BIAS_DIR_LIMITS <- list(over  = c(-0.5, 1.5),   # 과대추정 경향: 위로 1.5, 아래로 0.5
+                        under = c(-1.5, 0.5),   # 과소추정 경향: 위로 0.5, 아래로 1.5
+                        sym   = c(-1.5, 1.5))   # 양쪽 모두 0.5 를 넘음: 대칭
 Y_BREAK_STEP <- list(                 # 눈금 간격 (NULL = 자동)
   A = list(bias = 0.5,  rmse = 0.5),
   B = list(bias = NULL, rmse = NULL)

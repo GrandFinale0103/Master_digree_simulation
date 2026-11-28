@@ -80,7 +80,7 @@ for (pm in PARAMS) for (ms in c("bias", "rmse")) {
                  bind_rows(lapply(names(SETS), function(s)
                    describe_cells(set_reps(s, pm), ms, pm) %>% mutate(series = SETS[[s]])))) %>%
     mutate(series = factor(series, levels = SERIES))
-  yA <- y_axis(ms, "A"); yB <- y_axis(ms, "B")
+  yA <- y_axis(ms, "A", d$value[d$series %in% c(LAB$gpcm, LAB$set_excl_extreme)]); yB <- y_axis(ms, "B")
   yU <- list(lim = range(c(yA$lim, yB$lim)), group = "A+B", fixed = yA$fixed && yB$fixed)
   stepU <- max(diff(yA$breaks[1:2]), diff(yB$breaks[1:2]))
   yU$breaks <- seq(floor(yU$lim[1] / stepU) * stepU, yU$lim[2], by = stepU)
@@ -88,7 +88,7 @@ for (pm in PARAMS) for (ms in c("bias", "rmse")) {
     dd <- switch(variant, all = d,
                  no_all = d %>% filter(series != LAB$set_all),
                  groupA = d %>% filter(series %in% c(LAB$gpcm, LAB$set_excl_extreme)))
-    yax <- if (variant == "groupA") yA else yU
+    yax <- if (variant == "groupA") yA else yU   # groupA: GPCM·NRM(극단값 제외) 값으로 Bias 방향 결정
     ycheck <- bind_rows(ycheck, y_check(sprintf("비교 그림 %s %s (%s)", ms, pm, variant), ms, yax, dd$value))
     pd <- position_dodge(width = 0.3)
     p <- ggplot(dd, aes(x = f_sf, y = value, group = series, colour = series, linetype = series, shape = series)) +

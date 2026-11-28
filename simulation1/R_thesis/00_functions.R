@@ -667,10 +667,24 @@ group_values <- function(group, measure) {
 }
 
 # y축 범위와 눈금: list(lim, breaks, fixed)
-y_axis <- function(measure, group) {
+#   values = 그 그림(분석)의 조건별 값 — Bias 범위를 "direction" 으로 정할 때 사용
+bias_direction <- function(v) {
+  v <- v[is.finite(v)]
+  dl <- BIAS_DIR_LIMITS
+  dir <- if (max(c(v, 0)) > -min(c(v, 0))) "over" else "under"
+  if (any(v < dl[[dir]][1] | v > dl[[dir]][2])) dir <- "sym"
+  dir
+}
+DIR_LAB <- c(over = "과대추정 경향", under = "과소추정 경향", sym = "대칭")
+y_axis <- function(measure, group, values = NULL) {
   if (is.null(group) || !measure %in% c("bias", "rmse") || !exists("Y_LIMITS")) return(NULL)
   lim  <- Y_LIMITS[[group]][[measure]]
   step <- if (exists("Y_BREAK_STEP")) Y_BREAK_STEP[[group]][[measure]] else NULL
+  dir  <- NA_character_
+  if (is.character(lim) && lim == "direction") {
+    dir <- bias_direction(if (is.null(values)) group_values(group, measure) else values)
+    lim <- BIAS_DIR_LIMITS[[dir]]
+  }
   fixed <- !is.null(lim)
   if (!fixed) {                                   # 자동: 묶음 값 전체 + 0, 보기 좋은 간격으로 반올림
     v <- c(group_values(group, measure), 0)
@@ -680,7 +694,7 @@ y_axis <- function(measure, group) {
     if (measure == "rmse") lim[1] <- 0
   }
   if (is.null(step)) step <- diff(pretty(lim, n = 5))[1]
-  list(lim = lim, breaks = seq(lim[1], lim[2], by = step), fixed = fixed, group = group)
+  list(lim = lim, breaks = seq(lim[1], lim[2], by = step), fixed = fixed, group = group, dir = dir)
 }
 
 # 그림 값이 y축 범위 밖으로 나가는지 기록 (조건별 값, 신뢰구간 끝)
@@ -689,6 +703,7 @@ y_check <- function(title, measure, yax, values, ci = NULL) {
   if (is.null(ci) || !any(is.finite(ci))) ci <- c(NA_real_, NA_real_)
   data.frame(analysis = title, group = yax$group, measure = measure,
              lim_low = yax$lim[1], lim_high = yax$lim[2], fixed = yax$fixed,
+             dir = if (is.null(yax$dir)) NA_character_ else yax$dir,
              value_min = min(values, na.rm = TRUE), value_max = max(values, na.rm = TRUE),
              n_value_out = sum(values < yax$lim[1] | values > yax$lim[2], na.rm = TRUE),
              ci_min = suppressWarnings(min(ci, na.rm = TRUE)), ci_max = suppressWarnings(max(ci, na.rm = TRUE)),
@@ -699,7 +714,8 @@ write_y_report <- function(yr, name) {
   lines <- c("Bias·RMSE 그림의 y축 범위와 실제 값 (조건별 값 / 9개 조건 단순주효과 그림의 95% 신뢰구간 끝)",
              "묶음 A = GPCM, NRM(극단값 제외) / 묶음 B = NRM(전체), NRM(채점함수 전치 제외)", "",
              paste0(sprintf("%-40s 묶음 %s  범위 [%g, %g]%s | 값 %.3f ~ %.3f (범위 밖 %d)",
-                     yr$analysis, yr$group, yr$lim_low, yr$lim_high, ifelse(yr$fixed, " 고정", " 자동"),
+                     yr$analysis, yr$group, yr$lim_low, yr$lim_high,
+                     ifelse(!is.na(yr$dir), paste0(" ", DIR_LAB[yr$dir]), ifelse(yr$fixed, " 고정", " 자동")),
                      yr$value_min, yr$value_max, yr$n_value_out),
                     ifelse(is.finite(yr$ci_min), sprintf(" | CI %.3f ~ %.3f (범위 밖 %d)", yr$ci_min, yr$ci_max, yr$n_ci_out), "")),
              "", "범위 밖 값은 그림에서 패널 밖으로 잘림 → 00_config.R 의 Y_LIMITS 를 넓히거나 NULL(자동)로 바꿈")
@@ -739,7 +755,7 @@ run_between_analysis <- function(reps, measure, param, subdir, title, ygroup = N
   }
 
   # 기술 그림 (3×3)
-  yax <- y_axis(measure, ygroup)
+  yax <- y_axis(measure, ygroup, desc$value)
   dplot <- desc %>% mutate(y = value)
   yr <- if (is.null(yax)) pad_range(dplot$y, include0 = info$zero) else yax$lim
   p_desc <- if (measure == "trans") {
