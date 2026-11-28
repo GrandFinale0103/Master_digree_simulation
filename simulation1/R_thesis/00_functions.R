@@ -675,9 +675,16 @@ bias_direction <- function(v) {
   if (any(v < dl[[dir]][1] | v > dl[[dir]][2])) dir <- "sym"
   dir
 }
-DIR_LAB <- c(over = "과대추정 경향", under = "과소추정 경향", sym = "대칭")
-y_axis <- function(measure, group, values = NULL) {
+DIR_LAB <- c(over = "과대추정 경향", under = "과소추정 경향", sym = "대칭", override = "개별 지정(Y_OVERRIDE, 여백 포함)")
+y_axis <- function(measure, group, values = NULL, key = NULL) {
   if (is.null(group) || !measure %in% c("bias", "rmse") || !exists("Y_LIMITS")) return(NULL)
+  if (!is.null(key) && exists("Y_OVERRIDE") && !is.null(Y_OVERRIDE[[key]])) {   # 분석별 지정
+    o <- Y_OVERRIDE[[key]]
+    pad <- if (is.null(o$pad)) 0 else o$pad
+    step <- if (is.null(o$step)) diff(pretty(o$lim, n = 5))[1] else o$step
+    return(list(lim = o$lim + c(-1, 1) * pad * diff(o$lim), breaks = seq(o$lim[1], o$lim[2], by = step),
+                fixed = TRUE, group = group, dir = "override"))
+  }
   lim  <- Y_LIMITS[[group]][[measure]]
   step <- if (exists("Y_BREAK_STEP")) Y_BREAK_STEP[[group]][[measure]] else NULL
   dir  <- NA_character_
@@ -755,7 +762,7 @@ run_between_analysis <- function(reps, measure, param, subdir, title, ygroup = N
   }
 
   # 기술 그림 (3×3)
-  yax <- y_axis(measure, ygroup, desc$value)
+  yax <- y_axis(measure, ygroup, desc$value, key = subdir)
   dplot <- desc %>% mutate(y = value)
   yr <- if (is.null(yax)) pad_range(dplot$y, include0 = info$zero) else yax$lim
   p_desc <- if (measure == "trans") {
@@ -899,6 +906,16 @@ plot_nrm_sfrev <- function(d) {
     scale_fill_manual(values = setNames(c("grey80", "grey20"), SFREV_LAB), name = NULL) +
     scale_y_continuous(limits = c(0, max(100, max(d$nrm) * 1.12)), expand = expansion(mult = c(0, 0.03))) +
     facet_3x3() + labs(x = LAB$sf, y = paste0("NRM ", LAB$trans)) + theme_thesis()
+}
+
+# 조건별 전치 비율 막대 (3×3, 막대 위 = 비율 %)
+plot_rate_bars <- function(d, ylab) {   # d: f_sf, f_int, f_mean, value (%)
+  top <- min(100, max(d$value) * 1.18 + 2)
+  ggplot(d, aes(x = f_sf, y = value)) +
+    geom_col(width = 0.6, fill = "grey55", colour = "black", linewidth = 0.3) +
+    geom_text(aes(label = sprintf("%.1f", value)), vjust = -0.4, size = (FONT_PT - 2) / PT, family = FONT_FAMILY) +
+    scale_y_continuous(limits = c(0, top), expand = expansion(mult = c(0, 0.03))) +
+    facet_3x3() + labs(x = LAB$sf, y = ylab) + theme_thesis()
 }
 
 write_summary <- function(lines, name) {

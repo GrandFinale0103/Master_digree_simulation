@@ -74,6 +74,12 @@ Y_LIMITS <- list(
   A = list(bias = "direction", rmse = c(0, 3)),
   B = list(bias = NULL,         rmse = NULL)
 )
+# 분석 하나만 따로 정할 때 (이름 = 출력 폴더 이름, 위 묶음 규칙보다 우선)
+#   lim = 눈금을 그릴 범위, step = 눈금 간격,
+#   pad = 패널 안 위·아래 여백 (lim 폭의 비율) — 오차막대·문자·F 표기가 잘리거나 겹치지 않게
+Y_OVERRIDE <- list(
+  nrm_excl_extreme_bias_b4 = list(lim = c(-1, 1), step = 0.5, pad = 0.15)
+)
 BIAS_DIR_LIMITS <- list(over  = c(-0.5, 1.5),   # 과대추정 경향: 위로 1.5, 아래로 0.5
                         under = c(-1.5, 0.5),   # 과소추정 경향: 위로 0.5, 아래로 1.5
                         sym   = c(-1.5, 1.5))   # 양쪽 모두 0.5 를 넘음: 대칭

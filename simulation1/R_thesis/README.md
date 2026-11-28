@@ -113,6 +113,7 @@ source("R_thesis/run_all.R", encoding = "UTF-8")
 | `simple_contrasts_int_by_mean.png`, `simple_contrasts_mean_by_int.png` | 단순대비 그림 (꺾은선): x = 대비하는 변인(경계모수 간격 / 문항 심각도), 행 = 채점함수 간격, 열 = 단순상호작용 패널 변인. 패널 하나 = 대비 묶음 하나라 점 위 문자(a, b, c)는 그 패널의 세 점끼리 비교 (같은 문자 = 교정 후 차이 없음). 열 제목 = 그 열의 단순상호작용 F(또는 χ²), 유의 표시는 위첨자 |
 | `simple_main_effects_by_*.png`, `posthoc_sf.png` | 이원상호작용만 / 주효과만 유의할 때 |
 | `difference_3x3.png` | 전치 비율 차이 NRM − GPCM: 0 위 = NRM 이 더 높음(짙은 회색), 아래 = GPCM 이 더 높음(흰색) |
+| `transposition_bar_3x3.png` (`nrm_only_transposition_logit/`) | NRM 조건별 전치 비율 막대 (막대 위 숫자 = %) |
 | `nrm_sf_reversal_3x3.png` | NRM 전치 비율 (짙은 회색 = 채점함수 전치 동반, 옅은 회색 = 없음), 막대 위 숫자 = 전치 중 채점함수 전치 비중 |
 | `simple_effects_model_x_*.png` | 모형 차이 단순주효과: 차이 막대(0 기준, 위 = NRM, 아래 = GPCM), 별표 = 교정 후 유의 |
 | `compare_<bias/rmse>_b<k>.png`, `_no_all.png`, `_groupA.png` | GPCM 과 NRM 세 집합 비교 (`_no_all` = NRM(전체) 제외판, `_groupA` = GPCM 과 NRM(극단값 제외) 만) |
@@ -142,6 +143,8 @@ source("R_thesis/run_all.R", encoding = "UTF-8")
   - 짧은 쪽(0.5) 밖으로 나가는 조건이 있으면(양쪽 모두 0.5 를 넘음) → 대칭 −1.5 ~ 1.5
   - 한 분석의 그림(기술·단순주효과·단순상호작용·단순대비)은 모두 같은 범위. 고른 방향은 y_axis_report 에 적힘
   - `_groupA` 비교 그림은 GPCM 과 NRM(극단값 제외) 값을 함께 보고 같은 규칙으로 정함
+- 분석 하나만 따로 (`Y_OVERRIDE`, 출력 폴더 이름으로 지정): 현재 `nrm_excl_extreme_bias_b4` = 눈금 −1 ~ 1,
+  위·아래 여백 15% (`pad`) → 패널 범위 −1.3 ~ 1.3 (오차막대·문자·F 표기가 잘리거나 겹치지 않게)
 - 자동(`NULL`): 묶음의 모든 그림 값(b1~b4 조건별 Bias·RMSE, 0 포함)을 담는 범위를 보기 좋은 간격으로 반올림
 - 비교 그림: `_groupA` = 묶음 A 범위, 나머지 = 묶음 A·B 범위를 합친 범위
 - `y_axis_report_gpcm.txt`, `y_axis_report_nrm_error.txt`: 그림마다 y축 범위, 실제 최솟값·최댓값, 범위 밖 값 수.
