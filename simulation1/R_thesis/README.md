@@ -34,6 +34,7 @@ source("R_thesis/run_all.R", encoding = "UTF-8")
 |---|---|
 | 삼원상호작용 | 단순주효과: 경계모수 간격 × 문항 심각도 9개 조합마다 채점함수 간격의 효과 + 쌍별 비교 |
 | | 단순상호작용: 문항 심각도 수준마다 채점함수 × 경계모수 간격, 경계모수 간격 수준마다 채점함수 × 문항 심각도 |
+| | 단순대비: 단순상호작용 그림의 패널마다, 채점함수 간격 수준별로 경계모수 간격(또는 문항 심각도) 수준끼리 쌍별 비교 (교정 묶음 = 같은 패널·같은 채점함수 간격의 3쌍) |
 | 채점함수 포함 이원상호작용만 | 상대 변인 수준마다 채점함수 간격의 단순주효과 + 쌍별 비교 |
 | 채점함수 주효과만 | 채점함수 간격 사후검정 (쌍별 비교) |
 
@@ -100,6 +101,7 @@ source("R_thesis/run_all.R", encoding = "UTF-8")
 | `anova.csv` | 3원 분산분석 표 (SS, df, MS, F, p, η², 편η²) |
 | `simple_main_effects.csv` | 단순주효과 (F, p, 교정 p) |
 | `simple_interactions.csv` | 단순상호작용 (삼원상호작용 유의 시) |
+| `simple_contrasts.csv` | 단순대비 (삼원상호작용 유의 시): 분산분석 = 평균 차이·t, 로지스틱 = 승산비·LR χ², 해당 단순상호작용의 유의 여부도 함께 |
 | `pairwise.csv` | 채점함수 간격 쌍별 비교 (평균 차이는 분석 척도: 전치 %p, Bias, RMSE 는 제곱오차) |
 | `mixed_anova.csv`, `simple_effects_model.csv`, `sf_reversal.csv` | 사원혼합분산분석, 모형 차이 단순주효과, 채점함수 전치 비율 |
 
@@ -108,6 +110,7 @@ source("R_thesis/run_all.R", encoding = "UTF-8")
 | `descriptive_3x3.png` | 조건별 값 |
 | `simple_main_effects_3x3.png` | 삼원상호작용 유의 시: 조건별 추정값 ±95% CI, 패널마다 단순주효과 F(교정 후 유의 표시), 문자 = 쌍별 비교 |
 | `simple_interaction_sf_x_int_by_mean.png` 등 | 단순상호작용 그림 (패널의 F = 단순상호작용 검정) |
+| `simple_interaction_*_contrasts.png` | 위와 같은 그림 + 단순대비 문자 (같은 패널·같은 채점함수 간격에서 같은 문자 = 차이 없음). 점을 조금 더 벌려 문자가 겹치지 않게 함 |
 | `simple_main_effects_by_*.png`, `posthoc_sf.png` | 이원상호작용만 / 주효과만 유의할 때 |
 | `difference_3x3.png` | 전치 비율 차이 NRM − GPCM: 0 위 = NRM 이 더 높음(짙은 회색), 아래 = GPCM 이 더 높음(흰색) |
 | `nrm_sf_reversal_3x3.png` | NRM 전치 비율 (짙은 회색 = 채점함수 전치 동반, 옅은 회색 = 없음), 막대 위 숫자 = 전치 중 채점함수 전치 비중 |

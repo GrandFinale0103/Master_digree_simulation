@@ -187,7 +187,8 @@ cld_letters <- function(levels, means, pw) {
 #   tester : 대비 행렬 L → 검정 결과 data.frame (p 열 포함)
 #   pairer : (int, mean) → 채점함수 간격 쌍별 비교 data.frame (level_a, level_b, p, p_adj)
 #   forced : list(type, two) — 정해진 후속분석을 그대로 진행 (NULL = eff 의 유의성으로 판단)
-followup_core <- function(lev, eff, tester, pairer, forced = NULL) {
+#   contraster : 1행 대비 L → 추정값·검정 data.frame (단순상호작용 뒤 단순대비에 사용, NULL = 하지 않음)
+followup_core <- function(lev, eff, tester, pairer, forced = NULL, contraster = NULL) {
   row <- function(tm) eff[eff$term == tm, ]
   res <- list(type = "none", two = character(0), sme = NULL, pairs = NULL, sint = NULL, note = "")
   if (is.null(forced)) {
@@ -215,6 +216,26 @@ followup_core <- function(lev, eff, tester, pairer, forced = NULL) {
     s1$p_adj <- p.adjust(s1$p, P_ADJUST); s2$p_adj <- p.adjust(s2$p, P_ADJUST)
     res$sint <- bind_rows(s1, s2)
     res$note <- "삼원상호작용 유의 → 단순주효과(9개 조합) + 단순상호작용(문항 심각도별 채점함수×경계모수 간격, 경계모수 간격별 채점함수×문항 심각도)"
+    # 단순대비: 단순상호작용 그림의 각 패널(문항 심각도 또는 경계모수 간격 고정)에서
+    #   채점함수 간격 수준마다 선 변인(경계모수 간격 또는 문항 심각도) 수준끼리 쌍별 비교
+    #   교정 묶음 = 같은 패널·같은 채점함수 간격 안의 3쌍
+    if (!is.null(contraster)) {
+      res$scontrast <- bind_rows(lapply(c("sf:int", "sf:mean"), function(eff2) {
+        line <- setdiff(TERMS[[eff2]], "sf"); facet <- setdiff(c("int", "mean"), line)
+        lvl <- lev[[line]]; cp <- combn(length(lvl), 2)
+        bind_rows(lapply(lev[[facet]], function(fv) bind_rows(lapply(lev$sf, function(sv) {
+          out <- bind_rows(lapply(seq_len(ncol(cp)), function(j) {
+            v <- numeric(length(lvl)); v[cp[1, j]] <- 1; v[cp[2, j]] <- -1
+            sp <- list(sf = sv, int = "avg", mean = "avg"); sp[[line]] <- v; sp[[facet]] <- fv
+            cbind(effect = eff2, line_factor = line, facet_factor = facet, facet_at = fv, sf = sv,
+                  level_a = lvl[cp[1, j]], level_b = lvl[cp[2, j]], contraster(L_of(sp$sf, sp$int, sp$mean)))
+          }))
+          out$p_adj <- p.adjust(out$p, P_ADJUST)
+          out
+        }))))
+      }))
+      res$note <- paste0(res$note, " + 단순대비(채점함수 간격 수준별 경계모수 간격·문항 심각도 쌍별 비교)")
+    }
   } else if (type == "two_way") {
     res$sme <- bind_rows(lapply(two, function(tm) {
       m <- setdiff(TERMS[[tm]], "sf")
@@ -258,7 +279,8 @@ followup_core <- function(lev, eff, tester, pairer, forced = NULL) {
 
 followup_between <- function(fit, eff, forced = NULL) {
   followup_core(fit$lev, eff, function(L) test_L(fit, L),
-                function(int, mean) pairwise_sf(fit, int, mean), forced)
+                function(int, mean) pairwise_sf(fit, int, mean), forced,
+                contraster = function(L) est_L(fit, L))
 }
 
 # =============================================================================
@@ -496,7 +518,7 @@ plot_sme_lines <- function(em, info, ylab, panel = c("3x3", "1x3", "none"), face
     geom_line(linewidth = 0.7) + geom_point(size = 2.2) +
     geom_text(aes(y = yhi, label = letter), vjust = -0.5, size = (FONT_PT - 1) / PT, family = FONT_FAMILY) +
     coord_cartesian(ylim = yr) +
-    labs(x = LAB$sf, y = ylab) + theme_thesis()
+    labs(x = LAB$sf, y = ylab) + theme_thesis() + pct_breaks(info)
   if (panel == "3x3") p <- p + facet_3x3()
   if (panel == "1x3") p <- p + facet_grid(cols = vars(.data[[FACTOR_COL[[facet_var]]]]),
                                           labeller = labeller(.cols = function(x) paste0(FACTOR_LAB[[facet_var]], " = ", x)))
@@ -510,12 +532,13 @@ plot_sme_lines <- function(em, info, ylab, panel = c("3x3", "1x3", "none"), face
 }
 
 # 여러 선 (단순상호작용: 조절변인 수준마다 선 하나)
-plot_sint_lines <- function(em, info, ylab, line_var, facet_var, annot = NULL) {
+#   letters: 단순대비 문자 (em 과 같은 sf, int, mean 열 + letter) — 주면 점을 더 벌리고 점 위에 문자 표시
+plot_sint_lines <- function(em, info, ylab, line_var, facet_var, annot = NULL, letters = NULL) {
   em <- em %>% mutate(y = info$tr(est), ylo = info$tr(lo), yhi = info$tr(hi)) %>% to_factor_cols()
   lv <- levels(em[[FACTOR_COL[[line_var]]]])
   em$series <- factor(em[[line_var]], levels = lv)
-  yr <- pad_range(c(em$ylo, em$yhi), include0 = info$zero, top = 0.25)
-  pd <- position_dodge(width = 0.25)
+  yr <- pad_range(c(em$ylo, em$yhi), include0 = info$zero, top = if (is.null(letters)) 0.25 else 0.35)
+  pd <- position_dodge(width = if (is.null(letters)) 0.25 else 0.6)
   p <- ggplot(em, aes(x = f_sf, y = y, group = series, colour = series, linetype = series, shape = series)) +
     { if (info$zero) geom_hline(yintercept = 0, colour = "grey55", linewidth = 0.4) } +
     geom_errorbar(aes(ymin = ylo, ymax = yhi), width = 0.2, linewidth = 0.45, linetype = "solid", position = pd) +
@@ -523,7 +546,13 @@ plot_sint_lines <- function(em, info, ylab, line_var, facet_var, annot = NULL) {
     series_scales(lv, FACTOR_LAB[[line_var]]) +
     facet_grid(cols = vars(.data[[FACTOR_COL[[facet_var]]]]),
                labeller = labeller(.cols = function(x) paste0(FACTOR_LAB[[facet_var]], " = ", x))) +
-    coord_cartesian(ylim = yr) + labs(x = LAB$sf, y = ylab) + theme_thesis()
+    coord_cartesian(ylim = yr) + labs(x = LAB$sf, y = ylab) + theme_thesis() + pct_breaks(info)
+  if (!is.null(letters)) {
+    lt <- em %>% select(sf, int, mean, f_sf, f_int, f_mean, series, yhi) %>%
+      left_join(letters, by = c("sf", "int", "mean"))
+    p <- p + geom_text(data = lt, aes(x = f_sf, y = yhi, label = letter, group = series), inherit.aes = FALSE,
+                       position = pd, vjust = -0.5, colour = "black", size = (FONT_PT - 2) / PT, family = FONT_FAMILY)
+  }
   if (!is.null(annot)) {
     annot <- to_factor_cols(annot)
     p <- p + geom_text(data = annot, aes(x = -Inf, y = Inf, label = label), inherit.aes = FALSE,
@@ -531,6 +560,46 @@ plot_sint_lines <- function(em, info, ylab, line_var, facet_var, annot = NULL) {
                        parse = any(grepl("^chi\\^2", annot$label)))
   }
   p
+}
+
+# 단순대비 결과 → 패널·채점함수 간격마다 선 변인 수준의 문자 (같은 문자 = 교정 후 차이 없음)
+sint_letters <- function(em, sc, eff2) {
+  line <- setdiff(TERMS[[eff2]], "sf"); facet <- setdiff(c("int", "mean"), line)
+  em$letter <- ""
+  for (fv in unique(em[[facet]])) for (sv in unique(em$sf)) {
+    sel <- em[[facet]] == fv & em$sf == sv
+    pw  <- sc[sc$effect == eff2 & sc$facet_at == fv & sc$sf == sv, ]
+    em$letter[sel] <- cld_letters(em[[line]][sel], em$est[sel], pw)
+  }
+  em %>% select(sf, int, mean, letter)
+}
+
+# 단순대비 표
+fmt_scontrast <- function(sc, scale = 1, logit = FALSE, sint = NULL) {
+  if (is.null(sc) || !nrow(sc)) return(NULL)
+  cond <- sprintf("%s = %s, %s = %s", FACTOR_LAB[sc$facet_factor], sc$facet_at, LAB$sf, sc$sf)
+  comp <- sprintf("%s %s vs %s", FACTOR_LAB[sc$line_factor], sc$level_a, sc$level_b)
+  si_mark <- if (!is.null(sint)) {
+    key <- paste(sint$effect, sint$at)
+    sig_mark(sint$p_adj[match(paste(sc$effect, sc$facet_at), key)])
+  } else ""
+  base <- data.frame(`단순상호작용` = vapply(sc$effect, term_label, ""), `조건` = cond, `비교` = comp,
+                     `단순상호작용 유의(교정)` = si_mark, check.names = FALSE)
+  if (logit) {
+    cbind(base, data.frame(`승산비(OR)` = signif(sc$OR, 4), `OR 95% 하한` = signif(sc$OR_lo, 4),
+                           `OR 95% 상한` = signif(sc$OR_hi, 4), `LR χ²` = round(sc$chisq, 2), df = sc$df,
+                           p = fmt_p(sc$p), `교정 p` = fmt_p(sc$p_adj), `유의(교정)` = sig_mark(sc$p_adj), check.names = FALSE))
+  } else {
+    cbind(base, data.frame(`평균 차이(분석 척도)` = round(sc$est * scale, 4), SE = round(sc$se * scale, 4),
+                           t = round(sc$t, 2), df = sc$df, p = fmt_p(sc$p), `교정 p` = fmt_p(sc$p_adj),
+                           `유의(교정)` = sig_mark(sc$p_adj), check.names = FALSE))
+  }
+}
+
+# 전치 비율(%) 그림은 위 여백을 늘려도 눈금은 0~100 안에서만 표시
+pct_breaks <- function(info) {
+  if (!identical(info$lab, LAB$trans)) return(NULL)
+  scale_y_continuous(breaks = function(l) { b <- scales::extended_breaks()(l); b[b >= 0 & b <= 100] })
 }
 
 f_label <- function(F, p_adj) sprintf("F = %s%s", formatC(F, format = "f", digits = 2, big.mark = ","),
@@ -556,6 +625,8 @@ run_between_analysis <- function(reps, measure, param, subdir, title) {
   save_table(fmt_anova_table(eff, fit), subdir, "anova")
   if (!is.null(fu$sme))   save_table(fmt_sme(fu$sme), subdir, "simple_main_effects")
   if (!is.null(fu$sint))  save_table(fmt_sme(fu$sint), subdir, "simple_interactions")
+  if (!is.null(fu$scontrast))
+    save_table(fmt_scontrast(fu$scontrast, if (is.na(info$scale)) 1 else scl, sint = fu$sint), subdir, "simple_contrasts")
   if (!is.null(fu$pairs)) save_table(fmt_pairs(fu$pairs, if (is.na(info$scale)) 1 else scl), subdir, "pairwise")
   if (fu$type != "three_way" && !is.null(fu$sme_cells)) {   # 9개 조건 단순주효과 (삼원이면 위 파일과 같음)
     save_table(fmt_sme(fu$sme_cells), subdir, "simple_main_effects_9cells")
@@ -596,6 +667,10 @@ run_between_analysis <- function(reps, measure, param, subdir, title) {
       names(annot2)[1] <- facet_var
       save_fig(plot_sint_lines(em2, info, ylab, line_var, facet_var, annot2), subdir,
                paste0("simple_interaction_sf_x_", line_var, "_by_", facet_var), H_1X3 + 1.5)
+      if (!is.null(fu$scontrast))   # 같은 그림 + 단순대비 문자
+        save_fig(plot_sint_lines(em2, info, ylab, line_var, facet_var, annot2,
+                                 letters = sint_letters(em2, fu$scontrast, eff2)), subdir,
+                 paste0("simple_interaction_sf_x_", line_var, "_by_", facet_var, "_contrasts"), H_1X3 + 1.5)
     }
   } else if (fu$type == "two_way") {
     for (tm in unique(fu$sme$effect)) {
@@ -815,7 +890,12 @@ pairwise_sf_logit <- function(lc, int = "avg", mean = "avg") {
 }
 followup_logit <- function(lc, eff, forced = NULL) {
   followup_core(lc$lev, eff, function(L) lr_test(lc, L),
-                function(int, mean) pairwise_sf_logit(lc, int, mean), forced)
+                function(int, mean) pairwise_sf_logit(lc, int, mean), forced,
+                contraster = function(L) {
+                  e <- logit_est(lc, L)
+                  cbind(OR = exp(e$est), OR_lo = exp(e$est - 1.96 * e$se), OR_hi = exp(e$est + 1.96 * e$se),
+                        lr_test(lc, L))
+                })
 }
 # 그림용: 셀 또는 로짓 주변평균을 비율로 되돌린 값과 95% 신뢰구간
 logit_emm_df <- function(lc, by) {
@@ -989,6 +1069,7 @@ run_logit_3way <- function(reps, ycol, subdir, title, ylab = LAB$trans, forced =
   save_table(fmt_model_fit(fitm), subdir, "model_fit")
   if (!is.null(fu$sme))   save_table(fmt_logit_sme(fu$sme),   subdir, "simple_main_effects")
   if (!is.null(fu$sint))  save_table(fmt_logit_sme(fu$sint),  subdir, "simple_interactions")
+  if (!is.null(fu$scontrast)) save_table(fmt_scontrast(fu$scontrast, logit = TRUE, sint = fu$sint), subdir, "simple_contrasts")
   if (!is.null(fu$pairs)) save_table(fmt_logit_pairs(fu$pairs), subdir, "pairwise")
   if (fu$type != "three_way" && !is.null(fu$sme_cells)) {
     save_table(fmt_logit_sme(fu$sme_cells),     subdir, "simple_main_effects_9cells")
@@ -1006,8 +1087,13 @@ run_logit_3way <- function(reps, ycol, subdir, title, ylab = LAB$trans, forced =
       facet_var <- setdiff(c("int", "mean"), line_var)
       si <- fu$sint %>% filter(effect == eff2)
       annot2 <- data.frame(si$at, label = chi_label(si$chisq, si$p_adj)); names(annot2)[1] <- facet_var
-      save_fig(plot_sint_lines(logit_emm_df(lc, c("sf", "int", "mean")), info, ylab, line_var, facet_var, annot2),
+      em2 <- logit_emm_df(lc, c("sf", "int", "mean"))
+      save_fig(plot_sint_lines(em2, info, ylab, line_var, facet_var, annot2),
                subdir, paste0("simple_interaction_sf_x_", line_var, "_by_", facet_var), H_1X3 + 1.5)
+      if (!is.null(fu$scontrast))   # 같은 그림 + 단순대비 문자
+        save_fig(plot_sint_lines(em2, info, ylab, line_var, facet_var, annot2,
+                                 letters = sint_letters(em2, fu$scontrast, eff2)),
+                 subdir, paste0("simple_interaction_sf_x_", line_var, "_by_", facet_var, "_contrasts"), H_1X3 + 1.5)
     }
   } else if (fu$type == "two_way") {
     for (tm in unique(fu$sme$effect)) {
