@@ -532,13 +532,12 @@ plot_sme_lines <- function(em, info, ylab, panel = c("3x3", "1x3", "none"), face
 }
 
 # 여러 선 (단순상호작용: 조절변인 수준마다 선 하나)
-#   letters: 단순대비 문자 (em 과 같은 sf, int, mean 열 + letter) — 주면 점을 더 벌리고 점 위에 문자 표시
-plot_sint_lines <- function(em, info, ylab, line_var, facet_var, annot = NULL, letters = NULL) {
+plot_sint_lines <- function(em, info, ylab, line_var, facet_var, annot = NULL) {
   em <- em %>% mutate(y = info$tr(est), ylo = info$tr(lo), yhi = info$tr(hi)) %>% to_factor_cols()
   lv <- levels(em[[FACTOR_COL[[line_var]]]])
   em$series <- factor(em[[line_var]], levels = lv)
-  yr <- pad_range(c(em$ylo, em$yhi), include0 = info$zero, top = if (is.null(letters)) 0.25 else 0.35)
-  pd <- position_dodge(width = if (is.null(letters)) 0.25 else 0.6)
+  yr <- pad_range(c(em$ylo, em$yhi), include0 = info$zero, top = 0.25)
+  pd <- position_dodge(width = 0.25)
   p <- ggplot(em, aes(x = f_sf, y = y, group = series, colour = series, linetype = series, shape = series)) +
     { if (info$zero) geom_hline(yintercept = 0, colour = "grey55", linewidth = 0.4) } +
     geom_errorbar(aes(ymin = ylo, ymax = yhi), width = 0.2, linewidth = 0.45, linetype = "solid", position = pd) +
@@ -547,12 +546,6 @@ plot_sint_lines <- function(em, info, ylab, line_var, facet_var, annot = NULL, l
     facet_grid(cols = vars(.data[[FACTOR_COL[[facet_var]]]]),
                labeller = labeller(.cols = function(x) paste0(FACTOR_LAB[[facet_var]], " = ", x))) +
     coord_cartesian(ylim = yr) + labs(x = LAB$sf, y = ylab) + theme_thesis() + pct_breaks(info)
-  if (!is.null(letters)) {
-    lt <- em %>% select(sf, int, mean, f_sf, f_int, f_mean, series, yhi) %>%
-      left_join(letters, by = c("sf", "int", "mean"))
-    p <- p + geom_text(data = lt, aes(x = f_sf, y = yhi, label = letter, group = series), inherit.aes = FALSE,
-                       position = pd, vjust = -0.5, colour = "black", size = (FONT_PT - 2) / PT, family = FONT_FAMILY)
-  }
   if (!is.null(annot)) {
     annot <- to_factor_cols(annot)
     p <- p + geom_text(data = annot, aes(x = -Inf, y = Inf, label = label), inherit.aes = FALSE,
@@ -560,6 +553,35 @@ plot_sint_lines <- function(em, info, ylab, line_var, facet_var, annot = NULL, l
                        parse = any(grepl("^chi\\^2", annot$label)))
   }
   p
+}
+
+# 단순대비 그림 (3×3): x = 대비하는 변인(경계모수 간격 또는 문항 심각도), 행 = 채점함수 간격,
+#   열 = 단순상호작용 패널 변인 (열 제목에 그 열의 단순상호작용 F 또는 χ², 유의 표시는 작은 위첨자)
+#   패널 하나 = 대비 묶음 하나 → 점 위 문자(a, b, c)는 그 패널 안의 세 점끼리만 비교
+#   em: sf, int, mean, est, lo, hi / sc: 단순대비 / sint: 단순상호작용 (F 또는 chisq, p_adj)
+plot_scontrast <- function(em, sc, sint, eff2, info, ylab) {
+  line  <- setdiff(TERMS[[eff2]], "sf"); facet <- setdiff(c("int", "mean"), line)
+  lv_of <- list(sf = SF_LEVELS, int = INT_LEVELS, mean = MEAN_LEVELS)
+  em <- em %>% left_join(sint_letters(em, sc, eff2), by = c("sf", "int", "mean")) %>%
+    mutate(y = info$tr(est), ylo = info$tr(lo), yhi = info$tr(hi))
+  em$xv <- factor(em[[line]], levels = lv_of[[line]])
+  si <- sint %>% filter(effect == eff2)
+  stat_txt <- if ("F" %in% names(si)) sprintf('"(F = %s"', formatC(si$F, format = "f", digits = 2, big.mark = ","))
+              else sprintf('"(" * chi^2 * " = %s"', formatC(si$chisq, format = "f", digits = 2, big.mark = ","))
+  mark <- ifelse(si$p_adj < ALPHA, sig_mark(si$p_adj), "n.s.")
+  col_lab <- setNames(sprintf('atop("%s = %s", %s^"%s" * ")")', FACTOR_LAB[[facet]], si$at, stat_txt, mark), si$at)
+  em$col_lab <- factor(col_lab[em[[facet]]], levels = col_lab[lv_of[[facet]][lv_of[[facet]] %in% names(col_lab)]])
+  row_lab <- setNames(sprintf('"%s = %s"', LAB$sf, SF_LEVELS), SF_LEVELS)
+  em$row_lab <- factor(row_lab[em$sf], levels = row_lab)
+  yr <- pad_range(c(em$ylo, em$yhi), include0 = info$zero, top = 0.22)
+  ggplot(em, aes(x = xv, y = y, group = 1)) +
+    { if (info$zero) geom_hline(yintercept = 0, colour = "grey55", linewidth = 0.4) } +
+    geom_errorbar(aes(ymin = ylo, ymax = yhi), width = 0.15, linewidth = 0.5) +
+    geom_line(linewidth = 0.7) + geom_point(size = 2.3) +
+    geom_text(aes(y = yhi, label = letter), vjust = -0.45, size = FONT_PT / PT, family = FONT_FAMILY,
+              fontface = "bold") +
+    facet_grid(rows = vars(row_lab), cols = vars(col_lab), labeller = label_parsed) +
+    coord_cartesian(ylim = yr) + labs(x = FACTOR_LAB[[line]], y = ylab) + theme_thesis() + pct_breaks(info)
 }
 
 # 단순대비 결과 → 패널·채점함수 간격마다 선 변인 수준의 문자 (같은 문자 = 교정 후 차이 없음)
@@ -667,10 +689,9 @@ run_between_analysis <- function(reps, measure, param, subdir, title) {
       names(annot2)[1] <- facet_var
       save_fig(plot_sint_lines(em2, info, ylab, line_var, facet_var, annot2), subdir,
                paste0("simple_interaction_sf_x_", line_var, "_by_", facet_var), H_1X3 + 1.5)
-      if (!is.null(fu$scontrast))   # 같은 그림 + 단순대비 문자
-        save_fig(plot_sint_lines(em2, info, ylab, line_var, facet_var, annot2,
-                                 letters = sint_letters(em2, fu$scontrast, eff2)), subdir,
-                 paste0("simple_interaction_sf_x_", line_var, "_by_", facet_var, "_contrasts"), H_1X3 + 1.5)
+      if (!is.null(fu$scontrast))   # 단순대비 그림 (x = 대비 변인, 행 = 채점함수 간격, 열 = 패널 변인)
+        save_fig(plot_scontrast(em2, fu$scontrast, fu$sint, eff2, info, ylab), subdir,
+                 paste0("simple_contrasts_", line_var, "_by_", facet_var), H_3X3 + 1)
     }
   } else if (fu$type == "two_way") {
     for (tm in unique(fu$sme$effect)) {
@@ -1090,10 +1111,9 @@ run_logit_3way <- function(reps, ycol, subdir, title, ylab = LAB$trans, forced =
       em2 <- logit_emm_df(lc, c("sf", "int", "mean"))
       save_fig(plot_sint_lines(em2, info, ylab, line_var, facet_var, annot2),
                subdir, paste0("simple_interaction_sf_x_", line_var, "_by_", facet_var), H_1X3 + 1.5)
-      if (!is.null(fu$scontrast))   # 같은 그림 + 단순대비 문자
-        save_fig(plot_sint_lines(em2, info, ylab, line_var, facet_var, annot2,
-                                 letters = sint_letters(em2, fu$scontrast, eff2)),
-                 subdir, paste0("simple_interaction_sf_x_", line_var, "_by_", facet_var, "_contrasts"), H_1X3 + 1.5)
+      if (!is.null(fu$scontrast))   # 단순대비 그림 (x = 대비 변인, 행 = 채점함수 간격, 열 = 패널 변인)
+        save_fig(plot_scontrast(em2, fu$scontrast, fu$sint, eff2, info, ylab), subdir,
+                 paste0("simple_contrasts_", line_var, "_by_", facet_var), H_3X3 + 1)
     }
   } else if (fu$type == "two_way") {
     for (tm in unique(fu$sme$effect)) {

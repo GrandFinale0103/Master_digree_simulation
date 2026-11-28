@@ -110,7 +110,7 @@ source("R_thesis/run_all.R", encoding = "UTF-8")
 | `descriptive_3x3.png` | 조건별 값 |
 | `simple_main_effects_3x3.png` | 삼원상호작용 유의 시: 조건별 추정값 ±95% CI, 패널마다 단순주효과 F(교정 후 유의 표시), 문자 = 쌍별 비교 |
 | `simple_interaction_sf_x_int_by_mean.png` 등 | 단순상호작용 그림 (패널의 F = 단순상호작용 검정) |
-| `simple_interaction_*_contrasts.png` | 위와 같은 그림 + 단순대비 문자 (같은 패널·같은 채점함수 간격에서 같은 문자 = 차이 없음). 점을 조금 더 벌려 문자가 겹치지 않게 함 |
+| `simple_contrasts_int_by_mean.png`, `simple_contrasts_mean_by_int.png` | 단순대비 그림 (꺾은선): x = 대비하는 변인(경계모수 간격 / 문항 심각도), 행 = 채점함수 간격, 열 = 단순상호작용 패널 변인. 패널 하나 = 대비 묶음 하나라 점 위 문자(a, b, c)는 그 패널의 세 점끼리 비교 (같은 문자 = 교정 후 차이 없음). 열 제목 = 그 열의 단순상호작용 F(또는 χ²), 유의 표시는 위첨자 |
 | `simple_main_effects_by_*.png`, `posthoc_sf.png` | 이원상호작용만 / 주효과만 유의할 때 |
 | `difference_3x3.png` | 전치 비율 차이 NRM − GPCM: 0 위 = NRM 이 더 높음(짙은 회색), 아래 = GPCM 이 더 높음(흰색) |
 | `nrm_sf_reversal_3x3.png` | NRM 전치 비율 (짙은 회색 = 채점함수 전치 동반, 옅은 회색 = 없음), 막대 위 숫자 = 전치 중 채점함수 전치 비중 |
