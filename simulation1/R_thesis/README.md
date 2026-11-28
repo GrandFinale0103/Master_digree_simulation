@@ -103,6 +103,9 @@ source("R_thesis/run_all.R", encoding = "UTF-8")
 | `simple_interactions.csv` | 단순상호작용 (삼원상호작용 유의 시) |
 | `simple_contrasts.csv` | 단순대비 (삼원상호작용 유의 시): 분산분석 = 평균 차이·t, 로지스틱 = 승산비·LR χ², 해당 단순상호작용의 유의 여부도 함께 |
 | `pairwise.csv` | 채점함수 간격 쌍별 비교 (평균 차이는 분석 척도: 전치 %p, Bias, RMSE 는 제곱오차) |
+| `nrm_exclusions/extreme_list.csv` | 극단값으로 잘려 나간 반복 하나하나: 조건, 반복 번호, 극단값 경계모수, b1~b4 참값·추정값·오차, 기울기·추정 채점함수(ak1~ak3), 채점함수·경계모수 전치 여부 |
+| `nrm_exclusions/extreme_summary.csv` | 조건 × 경계모수별 극단값 수·비율, 과대(+)/과소(−) 수, 극단 오차 최솟값·중앙값·최댓값, 함께 제외된 비극단값 수, \|오차\| 크기 구간별 개수 |
+| `nrm_exclusions/extreme_summary_overall.csv` | 위 집계를 경계모수별 전체로 (마지막 행 = 반복 단위) |
 | `mixed_anova.csv`, `simple_effects_model.csv`, `sf_reversal.csv` | 사원혼합분산분석, 모형 차이 단순주효과, 채점함수 전치 비율 |
 
 | 그림 | 내용 |

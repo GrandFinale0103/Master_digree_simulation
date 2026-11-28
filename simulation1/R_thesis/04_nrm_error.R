@@ -13,6 +13,9 @@
 #   tables/nrm_<집합>_bias_b<k>/, tables/nrm_<집합>_rmse_b<k>/ — 02_gpcm.R 과 같은 표
 #   figures/nrm_<집합>_bias_b<k>/, figures/nrm_<집합>_rmse_b<k>/ — 02_gpcm.R 과 같은 그림
 #   tables/nrm_exclusions/exclusions.csv — 조건별 집합마다 남은 반복 수·제외 비율
+#   tables/nrm_exclusions/extreme_list.csv — 극단값으로 잘려 나간 반복 하나하나 (참값·추정값·오차·추정 채점함수)
+#   tables/nrm_exclusions/extreme_summary.csv — 조건 × 경계모수별 극단값 수·방향·크기
+#   tables/nrm_exclusions/extreme_summary_overall.csv — 경계모수별 전체 집계 (크기 구간별 개수 포함)
 #   figures/compare_error/compare_<bias|rmse>_b<k>.png        GPCM 과 NRM 세 집합을 한 그림에 (3×3)
 #   figures/compare_error/compare_<bias|rmse>_b<k>_no_all.png  위에서 NRM(전체) 를 뺀 판
 #   figures/compare_error/compare_<bias|rmse>_b<k>_groupA.png  GPCM 과 NRM(극단값 제외) 만 (y축 묶음 A 범위)
@@ -53,6 +56,70 @@ save_table(excl_tab, "nrm_exclusions", "exclusions")
 message(sprintf("  전체 %d 반복 | 극단값(|오차| ≥ %g) 반복 %d (%.1f%%) | 채점함수 전치 반복 %d (%.1f%%)",
                 nrow(nrm), EXTREME_CUT, sum(nrm$extreme_rep), 100 * mean(nrm$extreme_rep),
                 sum(nrm$sf_rev), 100 * mean(nrm$sf_rev)))
+
+# ── 극단값으로 잘려 나간 값 ─────────────────────────────────────────────────
+#   EXTREME_UNIT = "rep"  : 어느 경계모수든 |오차| ≥ EXTREME_CUT 이면 반복 전체(b1~b4)가 빠짐
+#                           → "함께 제외된 비극단값" = 그 반복에서 기준을 넘지 않았지만 같이 빠진 값
+#   EXTREME_UNIT = "param": 기준을 넘은 값만 빠짐
+ext_flag <- abs_err >= EXTREME_CUT
+colnames(ext_flag) <- paste0("b", 1:4)
+ext_which <- apply(ext_flag, 1, function(r) paste(names(r)[r], collapse = ", "))
+ext_list <- nrm[nrm$extreme_rep, ] %>%
+  mutate(which = ext_which[nrm$extreme_rep], max_abs = abs_err[nrm$extreme_rep, , drop = FALSE] %>% apply(1, max)) %>%
+  arrange(f_sf, f_int, f_mean, desc(max_abs))
+ext_list_tab <- ext_list %>% transmute(
+  `채점함수 간격` = f_sf, `경계모수 간격` = f_int, `문항 심각도` = f_mean, `조건 코드` = cond_code, `반복 번호` = rep_id,
+  `극단값 경계모수` = which, `최대 |오차|` = round(max_abs, 2),
+  `b1 참값` = b1_true, `b1 추정값` = round(b1, 3), `b1 오차` = round(err_b1, 3),
+  `b2 참값` = b2_true, `b2 추정값` = round(b2, 3), `b2 오차` = round(err_b2, 3),
+  `b3 참값` = b3_true, `b3 추정값` = round(b3, 3), `b3 오차` = round(err_b3, 3),
+  `b4 참값` = b4_true, `b4 추정값` = round(b4, 3), `b4 오차` = round(err_b4, 3),
+  `기울기 a` = round(a1, 3), `채점함수 ak1` = round(ak1, 3), `ak2` = round(ak2, 3), `ak3` = round(ak3, 3),
+  `채점함수 전치` = ifelse(sf_rev, "예", "아니오"), `경계모수 전치` = ifelse(transposed == 1, "예", "아니오"))
+save_table(ext_list_tab, "nrm_exclusions", "extreme_list")
+
+EXT_BREAKS <- unique(c(EXTREME_CUT, c(20, 50, 100)[c(20, 50, 100) > EXTREME_CUT], Inf))
+EXT_BIN_LAB <- ifelse(is.infinite(EXT_BREAKS[-1]), sprintf("|오차| %g 이상", EXT_BREAKS[-length(EXT_BREAKS)]),
+                      sprintf("|오차| %g~%g", EXT_BREAKS[-length(EXT_BREAKS)], EXT_BREAKS[-1]))
+ext_stats <- function(d, pm) {   # d: 반복 묶음, pm: 경계모수
+  e  <- d[[paste0("err_", pm)]]
+  is_ext <- abs(e) >= EXTREME_CUT
+  ee <- e[is_ext]
+  out <- data.frame(n = length(e), n_ext = sum(is_ext), pct = 100 * mean(is_ext),
+                    n_pos = sum(ee > 0), n_neg = sum(ee < 0),
+                    e_min = if (length(ee)) min(ee) else NA, e_med = if (length(ee)) median(ee) else NA,
+                    e_max = if (length(ee)) max(ee) else NA,
+                    n_along = if (EXTREME_UNIT == "rep") sum(d$extreme_rep & !is_ext) else 0)
+  bins <- table(cut(abs(ee), EXT_BREAKS, right = FALSE, labels = EXT_BIN_LAB))
+  for (b in EXT_BIN_LAB) out[[b]] <- as.integer(bins[[b]])
+  out
+}
+fmt_ext <- function(x) x %>% mutate(
+  `극단값 비율(%)` = round(pct, 2), `과대(+) 수` = n_pos, `과소(−) 수` = n_neg,
+  `극단 오차 최솟값` = round(e_min, 2), `극단 오차 중앙값` = round(e_med, 2), `극단 오차 최댓값` = round(e_max, 2),
+  `함께 제외된 비극단값 수` = n_along) %>%
+  rename(`전체 반복` = n, `극단값 수` = n_ext) %>%
+  select(-pct, -n_pos, -n_neg, -e_min, -e_med, -e_max, -n_along) %>%
+  relocate(all_of(EXT_BIN_LAB), .after = last_col())
+ext_sum <- bind_rows(lapply(PARAMS, function(pm)
+  nrm %>% group_by(f_sf, f_int, f_mean) %>% group_modify(~ ext_stats(.x, pm)) %>% ungroup() %>% mutate(param = pm)))
+save_table(ext_sum %>% transmute(`채점함수 간격` = f_sf, `경계모수 간격` = f_int, `문항 심각도` = f_mean, `경계모수` = param,
+                                 n, n_ext, pct, n_pos, n_neg, e_min, e_med, e_max, n_along, across(all_of(EXT_BIN_LAB))) %>%
+             fmt_ext(), "nrm_exclusions", "extreme_summary")
+ext_all <- bind_rows(lapply(PARAMS, function(pm) ext_stats(nrm, pm) %>% mutate(param = pm)),
+                     data.frame(param = "반복 단위(b1~b4 중 하나라도)", n = nrow(nrm), n_ext = sum(nrm$extreme_rep),
+                                pct = 100 * mean(nrm$extreme_rep), n_pos = NA, n_neg = NA, e_min = NA, e_med = NA,
+                                e_max = NA, n_along = NA))
+save_table(ext_all %>% relocate(param) %>% rename(`경계모수` = param) %>% fmt_ext(), "nrm_exclusions", "extreme_summary_overall")
+
+ext_lines <- c(sprintf("  극단값(|오차| ≥ %g) — 경계모수별", EXTREME_CUT),
+               sprintf("    %s: %d개 (%.2f%%), 과대 %d / 과소 %d, 극단 오차 %s%s", PARAMS,
+                       ext_all$n_ext[seq_along(PARAMS)], ext_all$pct[seq_along(PARAMS)],
+                       ext_all$n_pos[seq_along(PARAMS)], ext_all$n_neg[seq_along(PARAMS)],
+                       ifelse(ext_all$n_ext[seq_along(PARAMS)] > 0,
+                              sprintf("%.2f ~ %.2f (중앙값 %.2f)", ext_all$e_min[seq_along(PARAMS)],
+                                      ext_all$e_max[seq_along(PARAMS)], ext_all$e_med[seq_along(PARAMS)]), "없음"),
+                       if (EXTREME_UNIT == "rep") sprintf(", 함께 제외된 비극단값 %d", ext_all$n_along[seq_along(PARAMS)]) else ""))
 
 # ── 집합 × 경계모수 × Bias·RMSE 분석 ───────────────────────────────────────
 results <- list()
@@ -109,6 +176,7 @@ summ <- c(sprintf("NRM Bias·RMSE 분석 요약 — α = %.2f, 교정 = %s, 극�
                   paste(SF_REV_POSITIONS, collapse = ",")),
           sprintf("  전체 %d 반복: 극단값 반복 %d (%.1f%%), 채점함수 전치 반복 %d (%.1f%%)",
                   nrow(nrm), sum(nrm$extreme_rep), 100 * mean(nrm$extreme_rep), sum(nrm$sf_rev), 100 * mean(nrm$sf_rev)),
+          ext_lines, "  (잘려 나간 반복 목록: tables/nrm_exclusions/extreme_list.csv, 집계: extreme_summary*.csv)",
           "", vapply(results, `[[`, "", "summary"))
 write_summary(summ, "summary_nrm_error")
 write_y_report(ycheck, "y_axis_report_nrm_error")

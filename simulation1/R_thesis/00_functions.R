@@ -358,7 +358,7 @@ save_table <- function(df, subdir, name) {
   path <- file.path(TAB_DIR, subdir, paste0(name, ".csv"))
   con <- file(path, open = "wb"); writeBin(as.raw(c(0xEF, 0xBB, 0xBF)), con); close(con)
   suppressWarnings(write.table(df, path, sep = ",", row.names = FALSE, append = TRUE,
-                               fileEncoding = "UTF-8", qmethod = "double"))
+                               fileEncoding = "UTF-8", qmethod = "double", na = ""))
   invisible(path)
 }
 
