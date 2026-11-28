@@ -61,6 +61,20 @@ FIG_WIDTH_CM <- 16       # A4 학위논문 본문 폭에 맞춤 (여백에 따�
 FONT_PT      <- 12       # 축 제목·패널 제목·범례 글씨 (눈금 숫자는 1pt 작게)
 DPI          <- 600
 
+# Bias·RMSE 그림의 y축 — 묶음마다 같은 범위 (작은 값은 0 근처에 작게 보이도록 고정)
+#   묶음 A: GPCM, NRM(극단값 제외)                    — 값의 규모가 비슷해 한 축에 담김
+#   묶음 B: NRM(전체), NRM(채점함수 전치 제외)        — 극단값(|오차| ≥ EXTREME_CUT)이 남아 값이 큼
+#   NULL 이면 그 묶음의 모든 그림 값(조건별 Bias·RMSE)으로 공통 범위를 자동으로 정함
+#   실제 최솟값·최댓값과 범위 밖 값 수: R_thesis/output/y_axis_report_*.txt
+Y_LIMITS <- list(
+  A = list(bias = c(-1.5, 0.5), rmse = c(0, 3)),
+  B = list(bias = NULL,         rmse = NULL)
+)
+Y_BREAK_STEP <- list(                 # 눈금 간격 (NULL = 자동)
+  A = list(bias = 0.5,  rmse = 0.5),
+  B = list(bias = NULL, rmse = NULL)
+)
+
 # 3×3 패널 배치 (모든 그림 공통): x축 = 채점함수 간격
 #   PANEL_ROW = 행으로 나눌 변인, 나머지가 열  ("mean" = 문항 심각도, "int" = 경계모수 간격)
 PANEL_ROW <- "mean"

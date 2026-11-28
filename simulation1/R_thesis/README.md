@@ -115,7 +115,7 @@ source("R_thesis/run_all.R", encoding = "UTF-8")
 | `difference_3x3.png` | 전치 비율 차이 NRM − GPCM: 0 위 = NRM 이 더 높음(짙은 회색), 아래 = GPCM 이 더 높음(흰색) |
 | `nrm_sf_reversal_3x3.png` | NRM 전치 비율 (짙은 회색 = 채점함수 전치 동반, 옅은 회색 = 없음), 막대 위 숫자 = 전치 중 채점함수 전치 비중 |
 | `simple_effects_model_x_*.png` | 모형 차이 단순주효과: 차이 막대(0 기준, 위 = NRM, 아래 = GPCM), 별표 = 교정 후 유의 |
-| `compare_<bias/rmse>_b<k>.png`, `_no_all.png` | GPCM 과 NRM 세 집합 비교 (`_no_all` = NRM(전체) 제외판) |
+| `compare_<bias/rmse>_b<k>.png`, `_no_all.png`, `_groupA.png` | GPCM 과 NRM 세 집합 비교 (`_no_all` = NRM(전체) 제외판, `_groupA` = GPCM 과 NRM(극단값 제외) 만) |
 
 ## 그림 규칙
 
@@ -124,3 +124,19 @@ source("R_thesis/run_all.R", encoding = "UTF-8")
   다른 폭으로 넣으면 글씨도 같은 비율로 바뀜 (예: 12 cm 로 줄이면 9pt). 해상도 600 dpi
 - 흑백 인쇄: 계열마다 명도(검정·짙은 회색·옅은 회색)와 선 모양(실선·파선·점선·일점쇄선), 점 모양이 모두 다름
 - 라벨은 한국어 (Bias, RMSE, GPCM, NRM, F 만 영문)
+
+### Bias·RMSE 그림의 y축 (`Y_LIMITS`, `Y_BREAK_STEP`)
+
+그림끼리 크기를 바로 비교할 수 있도록 값의 규모가 비슷한 분석을 묶어 **묶음마다 y축 범위를 하나로 고정**함.
+기술 그림, 단순주효과(3×3·1×3), 사후검정, 단순상호작용, 단순대비, 비교 그림 모두 같은 범위를 씀 (전치 비율 그림은 해당 없음).
+
+| 묶음 | 분석 | Bias | RMSE |
+|---|---|---|---|
+| A | GPCM, NRM(극단값 제외) | −1.5 ~ 0.5 (0.5 간격) | 0 ~ 3.0 (0.5 간격) |
+| B | NRM(전체), NRM(채점함수 전치 제외) | 자동 | 자동 |
+
+- 묶음 기준: 극단값(|오차| ≥ `EXTREME_CUT`)이 남아 있는지. 남아 있으면 값이 수십 배 커서 한 축에 담을 수 없음
+- 자동(`NULL`): 묶음의 모든 그림 값(b1~b4 조건별 Bias·RMSE, 0 포함)을 담는 범위를 보기 좋은 간격으로 반올림
+- 비교 그림: `_groupA` = 묶음 A 범위, 나머지 = 묶음 A·B 범위를 합친 범위
+- `y_axis_report_gpcm.txt`, `y_axis_report_nrm_error.txt`: 그림마다 y축 범위, 실제 최솟값·최댓값, 범위 밖 값 수.
+  범위 밖 점·오차막대는 패널 밖으로 잘리므로, 실행 중 `[주의]` 가 나오면 이 파일을 보고 `Y_LIMITS` 를 넓힘

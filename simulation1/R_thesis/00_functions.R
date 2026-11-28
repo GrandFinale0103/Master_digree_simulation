@@ -508,17 +508,18 @@ add_letters <- function(em, pw, by) {
 }
 
 # 하나의 선(채점함수 간격 x) + 신뢰구간 + 문자 + 패널별 F 표기
-plot_sme_lines <- function(em, info, ylab, panel = c("3x3", "1x3", "none"), facet_var = NULL, annot = NULL) {
+plot_sme_lines <- function(em, info, ylab, panel = c("3x3", "1x3", "none"), facet_var = NULL, annot = NULL,
+                           yax = NULL) {
   panel <- match.arg(panel)
   em <- em %>% mutate(y = info$tr(est), ylo = info$tr(lo), yhi = info$tr(hi)) %>% to_factor_cols()
-  yr <- pad_range(c(em$ylo, em$yhi), include0 = info$zero, top = 0.3)
+  yr <- if (is.null(yax)) pad_range(c(em$ylo, em$yhi), include0 = info$zero, top = 0.3) else yax$lim
   p <- ggplot(em, aes(x = f_sf, y = y, group = 1)) +
     { if (info$zero) geom_hline(yintercept = 0, colour = "grey55", linewidth = 0.4) } +
     geom_errorbar(aes(ymin = ylo, ymax = yhi), width = 0.15, linewidth = 0.5) +
     geom_line(linewidth = 0.7) + geom_point(size = 2.2) +
     geom_text(aes(y = yhi, label = letter), vjust = -0.5, size = (FONT_PT - 1) / PT, family = FONT_FAMILY) +
     coord_cartesian(ylim = yr) +
-    labs(x = LAB$sf, y = ylab) + theme_thesis() + pct_breaks(info)
+    labs(x = LAB$sf, y = ylab) + theme_thesis() + pct_breaks(info) + y_scale(yax)
   if (panel == "3x3") p <- p + facet_3x3()
   if (panel == "1x3") p <- p + facet_grid(cols = vars(.data[[FACTOR_COL[[facet_var]]]]),
                                           labeller = labeller(.cols = function(x) paste0(FACTOR_LAB[[facet_var]], " = ", x)))
@@ -532,11 +533,11 @@ plot_sme_lines <- function(em, info, ylab, panel = c("3x3", "1x3", "none"), face
 }
 
 # 여러 선 (단순상호작용: 조절변인 수준마다 선 하나)
-plot_sint_lines <- function(em, info, ylab, line_var, facet_var, annot = NULL) {
+plot_sint_lines <- function(em, info, ylab, line_var, facet_var, annot = NULL, yax = NULL) {
   em <- em %>% mutate(y = info$tr(est), ylo = info$tr(lo), yhi = info$tr(hi)) %>% to_factor_cols()
   lv <- levels(em[[FACTOR_COL[[line_var]]]])
   em$series <- factor(em[[line_var]], levels = lv)
-  yr <- pad_range(c(em$ylo, em$yhi), include0 = info$zero, top = 0.25)
+  yr <- if (is.null(yax)) pad_range(c(em$ylo, em$yhi), include0 = info$zero, top = 0.25) else yax$lim
   pd <- position_dodge(width = 0.25)
   p <- ggplot(em, aes(x = f_sf, y = y, group = series, colour = series, linetype = series, shape = series)) +
     { if (info$zero) geom_hline(yintercept = 0, colour = "grey55", linewidth = 0.4) } +
@@ -545,7 +546,7 @@ plot_sint_lines <- function(em, info, ylab, line_var, facet_var, annot = NULL) {
     series_scales(lv, FACTOR_LAB[[line_var]]) +
     facet_grid(cols = vars(.data[[FACTOR_COL[[facet_var]]]]),
                labeller = labeller(.cols = function(x) paste0(FACTOR_LAB[[facet_var]], " = ", x))) +
-    coord_cartesian(ylim = yr) + labs(x = LAB$sf, y = ylab) + theme_thesis() + pct_breaks(info)
+    coord_cartesian(ylim = yr) + labs(x = LAB$sf, y = ylab) + theme_thesis() + pct_breaks(info) + y_scale(yax)
   if (!is.null(annot)) {
     annot <- to_factor_cols(annot)
     p <- p + geom_text(data = annot, aes(x = -Inf, y = Inf, label = label), inherit.aes = FALSE,
@@ -559,7 +560,7 @@ plot_sint_lines <- function(em, info, ylab, line_var, facet_var, annot = NULL) {
 #   열 = 단순상호작용 패널 변인 (열 제목에 그 열의 단순상호작용 F 또는 χ², 유의 표시는 작은 위첨자)
 #   패널 하나 = 대비 묶음 하나 → 점 위 문자(a, b, c)는 그 패널 안의 세 점끼리만 비교
 #   em: sf, int, mean, est, lo, hi / sc: 단순대비 / sint: 단순상호작용 (F 또는 chisq, p_adj)
-plot_scontrast <- function(em, sc, sint, eff2, info, ylab) {
+plot_scontrast <- function(em, sc, sint, eff2, info, ylab, yax = NULL) {
   line  <- setdiff(TERMS[[eff2]], "sf"); facet <- setdiff(c("int", "mean"), line)
   lv_of <- list(sf = SF_LEVELS, int = INT_LEVELS, mean = MEAN_LEVELS)
   em <- em %>% left_join(sint_letters(em, sc, eff2), by = c("sf", "int", "mean")) %>%
@@ -573,7 +574,7 @@ plot_scontrast <- function(em, sc, sint, eff2, info, ylab) {
   em$col_lab <- factor(col_lab[em[[facet]]], levels = col_lab[lv_of[[facet]][lv_of[[facet]] %in% names(col_lab)]])
   row_lab <- setNames(sprintf('"%s = %s"', LAB$sf, SF_LEVELS), SF_LEVELS)
   em$row_lab <- factor(row_lab[em$sf], levels = row_lab)
-  yr <- pad_range(c(em$ylo, em$yhi), include0 = info$zero, top = 0.22)
+  yr <- if (is.null(yax)) pad_range(c(em$ylo, em$yhi), include0 = info$zero, top = 0.22) else yax$lim
   ggplot(em, aes(x = xv, y = y, group = 1)) +
     { if (info$zero) geom_hline(yintercept = 0, colour = "grey55", linewidth = 0.4) } +
     geom_errorbar(aes(ymin = ylo, ymax = yhi), width = 0.15, linewidth = 0.5) +
@@ -581,7 +582,8 @@ plot_scontrast <- function(em, sc, sint, eff2, info, ylab) {
     geom_text(aes(y = yhi, label = letter), vjust = -0.45, size = FONT_PT / PT, family = FONT_FAMILY,
               fontface = "bold") +
     facet_grid(rows = vars(row_lab), cols = vars(col_lab), labeller = label_parsed) +
-    coord_cartesian(ylim = yr) + labs(x = FACTOR_LAB[[line]], y = ylab) + theme_thesis() + pct_breaks(info)
+    coord_cartesian(ylim = yr) + labs(x = FACTOR_LAB[[line]], y = ylab) + theme_thesis() + pct_breaks(info) +
+    y_scale(yax)
 }
 
 # 단순대비 결과 → 패널·채점함수 간격마다 선 변인 수준의 문자 (같은 문자 = 교정 후 차이 없음)
@@ -627,9 +629,90 @@ pct_breaks <- function(info) {
 f_label <- function(F, p_adj) sprintf("F = %s%s", formatC(F, format = "f", digits = 2, big.mark = ","),
                                       ifelse(p_adj < ALPHA, sig_mark(p_adj), " (n.s.)"))
 
+# ── Bias·RMSE y축 묶음 ─────────────────────────────────────────────────────
+#   묶음 A: GPCM, NRM(극단값 제외) / 묶음 B: NRM(전체), NRM(채점함수 전치 제외)
+#   00_config.R 의 Y_LIMITS 가 NULL 이면 묶음의 모든 그림 값으로 공통 범위를 정함
+y_scale <- function(yax) if (is.null(yax)) NULL else scale_y_continuous(breaks = yax$breaks)
+
+# NRM 반복 집합 (04번과 같은 정의)
+nrm_flags <- function(nrm) {
+  dak <- cbind(nrm$ak1 - nrm$ak0, nrm$ak2 - nrm$ak1, nrm$ak3 - nrm$ak2, nrm$ak4 - nrm$ak3)
+  nrm$sf_rev <- apply(dak[, SF_REV_POSITIONS, drop = FALSE] <= 0, 1, any)
+  nrm$extreme_rep <- apply(abs(as.matrix(nrm[, paste0("err_b", 1:4)])) >= EXTREME_CUT, 1, any)
+  nrm
+}
+nrm_set_reps <- function(nrm, set, param) {
+  switch(set,
+         all = nrm,
+         excl_extreme = if (EXTREME_UNIT == "rep") nrm[!nrm$extreme_rep, ]
+                        else nrm[abs(nrm[[paste0("err_", param)]]) < EXTREME_CUT, ],
+         excl_sfrev = nrm[!nrm$sf_rev, ])
+}
+Y_GROUP_SETS <- list(A = c("gpcm", "excl_extreme"), B = c("all", "excl_sfrev"))
+
+# 묶음의 모든 그림 값 (PARAMS 의 조건별 Bias 또는 RMSE)
+.y_values_cache <- new.env()
+group_values <- function(group, measure) {
+  key <- paste(group, measure)
+  if (!is.null(.y_values_cache[[key]])) return(.y_values_cache[[key]])
+  g <- prepare_reps(readRDS(file.path(DATA_DIR, "gpcm_item1.rds")))
+  nf <- file.path(DATA_DIR, "nrm_item1.rds")
+  n <- if (file.exists(nf)) nrm_flags(prepare_reps(readRDS(nf))) else NULL
+  v <- unlist(lapply(Y_GROUP_SETS[[group]], function(set) lapply(PARAMS, function(pm) {
+    r <- if (set == "gpcm") g else if (is.null(n)) NULL else nrm_set_reps(n, set, pm)
+    if (is.null(r) || !nrow(r)) NULL else describe_cells(r, measure, pm)$value
+  })))
+  .y_values_cache[[key]] <- v
+  v
+}
+
+# y축 범위와 눈금: list(lim, breaks, fixed)
+y_axis <- function(measure, group) {
+  if (is.null(group) || !measure %in% c("bias", "rmse") || !exists("Y_LIMITS")) return(NULL)
+  lim  <- Y_LIMITS[[group]][[measure]]
+  step <- if (exists("Y_BREAK_STEP")) Y_BREAK_STEP[[group]][[measure]] else NULL
+  fixed <- !is.null(lim)
+  if (!fixed) {                                   # 자동: 묶음 값 전체 + 0, 보기 좋은 간격으로 반올림
+    v <- c(group_values(group, measure), 0)
+    v <- v[is.finite(v)]
+    if (is.null(step)) step <- diff(pretty(range(v), n = 5))[1]
+    lim <- c(floor(min(v) / step) * step, ceiling(max(v) / step) * step)
+    if (measure == "rmse") lim[1] <- 0
+  }
+  if (is.null(step)) step <- diff(pretty(lim, n = 5))[1]
+  list(lim = lim, breaks = seq(lim[1], lim[2], by = step), fixed = fixed, group = group)
+}
+
+# 그림 값이 y축 범위 밖으로 나가는지 기록 (조건별 값, 신뢰구간 끝)
+y_check <- function(title, measure, yax, values, ci = NULL) {
+  if (is.null(yax)) return(NULL)
+  if (is.null(ci) || !any(is.finite(ci))) ci <- c(NA_real_, NA_real_)
+  data.frame(analysis = title, group = yax$group, measure = measure,
+             lim_low = yax$lim[1], lim_high = yax$lim[2], fixed = yax$fixed,
+             value_min = min(values, na.rm = TRUE), value_max = max(values, na.rm = TRUE),
+             n_value_out = sum(values < yax$lim[1] | values > yax$lim[2], na.rm = TRUE),
+             ci_min = suppressWarnings(min(ci, na.rm = TRUE)), ci_max = suppressWarnings(max(ci, na.rm = TRUE)),
+             n_ci_out = sum(ci < yax$lim[1] | ci > yax$lim[2], na.rm = TRUE))
+}
+write_y_report <- function(yr, name) {
+  if (is.null(yr) || !nrow(yr)) return(invisible(NULL))
+  lines <- c("Bias·RMSE 그림의 y축 범위와 실제 값 (조건별 값 / 9개 조건 단순주효과 그림의 95% 신뢰구간 끝)",
+             "묶음 A = GPCM, NRM(극단값 제외) / 묶음 B = NRM(전체), NRM(채점함수 전치 제외)", "",
+             paste0(sprintf("%-40s 묶음 %s  범위 [%g, %g]%s | 값 %.3f ~ %.3f (범위 밖 %d)",
+                     yr$analysis, yr$group, yr$lim_low, yr$lim_high, ifelse(yr$fixed, " 고정", " 자동"),
+                     yr$value_min, yr$value_max, yr$n_value_out),
+                    ifelse(is.finite(yr$ci_min), sprintf(" | CI %.3f ~ %.3f (범위 밖 %d)", yr$ci_min, yr$ci_max, yr$n_ci_out), "")),
+             "", "범위 밖 값은 그림에서 패널 밖으로 잘림 → 00_config.R 의 Y_LIMITS 를 넓히거나 NULL(자동)로 바꿈")
+  out <- yr %>% filter(n_value_out > 0 | n_ci_out > 0)
+  if (nrow(out)) message(sprintf("  [주의] y축 범위 밖 값이 있는 그림 %d개 → %s", nrow(out),
+                                 file.path(OUT_DIR, paste0(name, ".txt"))))
+  write_summary(lines, name)
+}
+
 # 3원 분산분석 결과 전체(표·그림·요약) — 한 종속변인
 #   reps: 반복 자료, measure: "trans"/"bias"/"rmse", param: 경계모수, subdir: 저장 폴더 이름, title: 요약용 이름
-run_between_analysis <- function(reps, measure, param, subdir, title) {
+#   ygroup: Bias·RMSE y축 묶음 ("A" / "B", NULL = 그림마다 자동)
+run_between_analysis <- function(reps, measure, param, subdir, title, ygroup = NULL) {
   info <- measure_info(measure)
   dv   <- measure_dv(measure, param)
   ylab <- if (measure == "bias" || measure == "rmse") paste0(info$lab, " (", param, ")") else info$lab
@@ -656,8 +739,9 @@ run_between_analysis <- function(reps, measure, param, subdir, title) {
   }
 
   # 기술 그림 (3×3)
+  yax <- y_axis(measure, ygroup)
   dplot <- desc %>% mutate(y = value)
-  yr <- pad_range(dplot$y, include0 = info$zero)
+  yr <- if (is.null(yax)) pad_range(dplot$y, include0 = info$zero) else yax$lim
   p_desc <- if (measure == "trans") {
     ggplot(dplot, aes(x = f_sf, y = y)) +
       geom_col(width = 0.6, fill = "grey65", colour = "black", linewidth = 0.3) +
@@ -667,9 +751,11 @@ run_between_analysis <- function(reps, measure, param, subdir, title) {
     ggplot(dplot, aes(x = f_sf, y = y, group = 1)) +
       { if (info$zero) geom_hline(yintercept = 0, colour = "grey55", linewidth = 0.4) } +
       geom_line(linewidth = 0.7) + geom_point(size = 2.2) + coord_cartesian(ylim = yr) +
-      facet_3x3() + labs(x = LAB$sf, y = ylab) + theme_thesis()
+      facet_3x3() + labs(x = LAB$sf, y = ylab) + theme_thesis() + y_scale(yax)
   }
   save_fig(p_desc, subdir, "descriptive_3x3", H_3X3)
+  em_all <- emm_df(fit, c("sf", "int", "mean"))
+  ycheck <- y_check(title, measure, yax, desc$value, info$tr(c(em_all$lo, em_all$hi)))
 
   # 후속분석 그림
   #   9개 조건별 단순주효과 (삼원상호작용 유의 또는 ALWAYS_CELL_SME): 조건별 추정값 ±95% CI, F, 문자(a, b, c)
@@ -677,7 +763,7 @@ run_between_analysis <- function(reps, measure, param, subdir, title) {
     em <- emm_df(fit, c("sf", "int", "mean"))
     em <- add_letters(em, fu$pairs_cells, c("int", "mean"))
     annot <- fu$sme_cells %>% transmute(int, mean, label = f_label(F, p_adj))
-    save_fig(plot_sme_lines(em, info, ylab, "3x3", annot = annot), subdir, "simple_main_effects_3x3", H_3X3)
+    save_fig(plot_sme_lines(em, info, ylab, "3x3", annot = annot, yax = yax), subdir, "simple_main_effects_3x3", H_3X3)
   }
   if (fu$type == "three_way") {
     for (eff2 in c("sf:int", "sf:mean")) {
@@ -687,10 +773,10 @@ run_between_analysis <- function(reps, measure, param, subdir, title) {
       si  <- fu$sint %>% filter(effect == eff2)
       annot2 <- data.frame(si$at, label = f_label(si$F, si$p_adj))   # 단순상호작용 F (그림 설명에 명시)
       names(annot2)[1] <- facet_var
-      save_fig(plot_sint_lines(em2, info, ylab, line_var, facet_var, annot2), subdir,
+      save_fig(plot_sint_lines(em2, info, ylab, line_var, facet_var, annot2, yax = yax), subdir,
                paste0("simple_interaction_sf_x_", line_var, "_by_", facet_var), H_1X3 + 1.5)
       if (!is.null(fu$scontrast))   # 단순대비 그림 (x = 대비 변인, 행 = 채점함수 간격, 열 = 패널 변인)
-        save_fig(plot_scontrast(em2, fu$scontrast, fu$sint, eff2, info, ylab), subdir,
+        save_fig(plot_scontrast(em2, fu$scontrast, fu$sint, eff2, info, ylab, yax = yax), subdir,
                  paste0("simple_contrasts_", line_var, "_by_", facet_var), H_3X3 + 1)
     }
   } else if (fu$type == "two_way") {
@@ -702,18 +788,18 @@ run_between_analysis <- function(reps, measure, param, subdir, title) {
       em <- add_letters(em, pw, m)
       sm <- fu$sme %>% filter(effect == tm)
       annot <- data.frame(sm$at, label = f_label(sm$F, sm$p_adj)); names(annot)[1] <- m
-      save_fig(plot_sme_lines(em, info, ylab, "1x3", facet_var = m, annot = annot), subdir,
+      save_fig(plot_sme_lines(em, info, ylab, "1x3", facet_var = m, annot = annot, yax = yax), subdir,
                paste0("simple_main_effects_by_", m), H_1X3)
     }
   } else if (fu$type == "main") {
     em <- emm_df(fit, "sf")
     em <- add_letters(em, fu$pairs, character(0))
-    save_fig(plot_sme_lines(em, info, ylab, "none"), subdir, "posthoc_sf", 8, FIG_WIDTH_CM / 2)
+    save_fig(plot_sme_lines(em, info, ylab, "none", yax = yax), subdir, "posthoc_sf", 8, FIG_WIDTH_CM / 2)
   }
 
   # 요약 한 줄
   r3 <- eff[eff$term == "sf:int:mean", ]
-  list(fit = fit, eff = eff, fu = fu,
+  list(fit = fit, eff = eff, fu = fu, ycheck = ycheck,
        overview = eff %>% mutate(analysis = title, source = vapply(term, term_label, "")) %>%
          select(analysis, source, df1, df2, F, p, peta2),
        summary = sprintf("[%s] N = %d, 삼원상호작용 F(%d, %d) = %.2f, p %s, 편η² = %.4f\n    → %s",

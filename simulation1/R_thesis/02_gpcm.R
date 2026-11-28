@@ -32,15 +32,16 @@ results <- list()
 results[["trans"]] <- run_between_analysis(reps, "trans", NULL, "gpcm_transposition", "GPCM 전치 비율")
 for (pm in PARAMS) {
   results[[paste0("bias_", pm)]] <- run_between_analysis(reps, "bias", pm, paste0("gpcm_bias_", pm),
-                                                         paste0("GPCM Bias ", pm))
+                                                         paste0("GPCM Bias ", pm), ygroup = "A")
   results[[paste0("rmse_", pm)]] <- run_between_analysis(reps, "rmse", pm, paste0("gpcm_rmse_", pm),
-                                                         paste0("GPCM RMSE ", pm))
+                                                         paste0("GPCM RMSE ", pm), ygroup = "A")
 }
 
 overview <- bind_rows(lapply(results, `[[`, "overview")) %>%
   transmute(`분석` = analysis, `변동원` = source, df1, df2, F = round(F, 2), `유의` = sig_mark(p), p = fmt_p(p),
             `편η²` = round(peta2, 4))
 save_table(overview, ".", "anova_overview_gpcm")
+write_y_report(bind_rows(lapply(results, `[[`, "ycheck")), "y_axis_report_gpcm")
 
 summ <- c(sprintf("GPCM 분석 요약 — 정규분포 27개 조건, 분석 반복 %d개, α = %.2f, 다중비교 교정 = %s, 후속분석 편η² 기준 = %g",
                   nrow(reps), ALPHA, P_ADJUST, MIN_PETA2),
