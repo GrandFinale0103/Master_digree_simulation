@@ -240,6 +240,18 @@ followup_core <- function(lev, eff, tester, pairer, forced = NULL) {
   } else {
     res$note <- "채점함수 간격의 주효과·상호작용 모두 유의하지 않음 → 후속분석 없음"
   }
+  # 9개 조건별 채점함수 간격 단순주효과 + 쌍별 비교 (삼원상호작용이면 위에서 이미 계산)
+  if (type == "three_way") {
+    res$sme_cells <- res$sme; res$pairs_cells <- res$pairs
+  } else if (!exists("ALWAYS_CELL_SME") || isTRUE(ALWAYS_CELL_SME)) {
+    cmb <- expand.grid(int = lev$int, mean = lev$mean, stringsAsFactors = FALSE)
+    res$sme_cells <- bind_rows(lapply(seq_len(nrow(cmb)), function(i)
+      cbind(int = cmb$int[i], mean = cmb$mean[i], tester(L_of("C", cmb$int[i], cmb$mean[i])))))
+    res$sme_cells$p_adj <- p.adjust(res$sme_cells$p, P_ADJUST)
+    res$pairs_cells <- bind_rows(lapply(seq_len(nrow(cmb)), function(i)
+      cbind(int = cmb$int[i], mean = cmb$mean[i], pairer(cmb$int[i], cmb$mean[i]))))
+    res$note <- paste0(res$note, " / 9개 조건별 채점함수 간격 단순주효과·쌍별 비교 추가 진행")
+  }
   if (!is.null(forced)) res$note <- paste0("[분산분석과 같은 후속분석] ", res$note)
   res
 }
@@ -545,6 +557,10 @@ run_between_analysis <- function(reps, measure, param, subdir, title) {
   if (!is.null(fu$sme))   save_table(fmt_sme(fu$sme), subdir, "simple_main_effects")
   if (!is.null(fu$sint))  save_table(fmt_sme(fu$sint), subdir, "simple_interactions")
   if (!is.null(fu$pairs)) save_table(fmt_pairs(fu$pairs, if (is.na(info$scale)) 1 else scl), subdir, "pairwise")
+  if (fu$type != "three_way" && !is.null(fu$sme_cells)) {   # 9개 조건 단순주효과 (삼원이면 위 파일과 같음)
+    save_table(fmt_sme(fu$sme_cells), subdir, "simple_main_effects_9cells")
+    save_table(fmt_pairs(fu$pairs_cells, if (is.na(info$scale)) 1 else scl), subdir, "pairwise_9cells")
+  }
 
   # 기술 그림 (3×3)
   dplot <- desc %>% mutate(y = value)
@@ -563,11 +579,14 @@ run_between_analysis <- function(reps, measure, param, subdir, title) {
   save_fig(p_desc, subdir, "descriptive_3x3", H_3X3)
 
   # 후속분석 그림
-  if (fu$type == "three_way") {
+  #   9개 조건별 단순주효과 (삼원상호작용 유의 또는 ALWAYS_CELL_SME): 조건별 추정값 ±95% CI, F, 문자(a, b, c)
+  if (!is.null(fu$sme_cells)) {
     em <- emm_df(fit, c("sf", "int", "mean"))
-    em <- add_letters(em, fu$pairs, c("int", "mean"))
-    annot <- fu$sme %>% transmute(int, mean, label = f_label(F, p_adj))
+    em <- add_letters(em, fu$pairs_cells, c("int", "mean"))
+    annot <- fu$sme_cells %>% transmute(int, mean, label = f_label(F, p_adj))
     save_fig(plot_sme_lines(em, info, ylab, "3x3", annot = annot), subdir, "simple_main_effects_3x3", H_3X3)
+  }
+  if (fu$type == "three_way") {
     for (eff2 in c("sf:int", "sf:mean")) {
       line_var  <- setdiff(TERMS[[eff2]], "sf")
       facet_var <- setdiff(c("int", "mean"), line_var)
@@ -606,55 +625,82 @@ run_between_analysis <- function(reps, measure, param, subdir, title) {
                          ifelse(r3$p < .001, "< .001", paste("=", fmt_p(r3$p))), r3$peta2, fu$note))
 }
 
+# ── NRM − GPCM 차이 막대 (0 기준: 위 = NRM 이 더 높음, 아래 = GPCM 이 더 높음) ──────────
+#   흑백 구분: 위 막대 = 짙은 회색, 아래 막대 = 흰색 (모두 검은 테두리)
+DIFF_LAB  <- c(pos = "NRM 전치 비율이 더 높음", neg = "GPCM 전치 비율이 더 높음")
+DIFF_FILL <- setNames(c("grey30", "white"), DIFF_LAB)
+DIFF_AXIS <- "전치 비율 차이(NRM \u2212 GPCM)"
+diff_side <- function(v) factor(ifelse(v >= 0, DIFF_LAB[["pos"]], DIFF_LAB[["neg"]]), levels = DIFF_LAB)
+diff_scale_y <- function(v) {
+  lim <- max(5, max(abs(v), na.rm = TRUE)) * 1.3
+  scale_y_continuous(limits = c(-lim, lim), labels = function(b) paste0(b, "%p"))
+}
+diff_layers <- function() list(
+  geom_hline(yintercept = 0, colour = "black", linewidth = 0.4),
+  geom_col(width = 0.6, colour = "black", linewidth = 0.3),
+  scale_fill_manual(values = DIFF_FILL, name = NULL, drop = FALSE),
+  theme_thesis())
+
+# 조건별 기술 차이 (3×3): d = f_sf, f_int, f_mean, diff(%p)
+plot_diff_bars <- function(d) {
+  d$side <- diff_side(d$diff)
+  ggplot(d, aes(x = f_sf, y = diff, fill = side)) + diff_layers() + diff_scale_y(d$diff) +
+    facet_3x3() + labs(x = LAB$sf, y = DIFF_AXIS)
+}
+
 # 모형 차이(NRM − GPCM) 단순주효과 그림 — 최고차 효과마다 한 장
-#   sme: effect, sf, int, mean, gpcm, nrm (비율), p_adj  /  GPCM 실선·NRM 점선, 표시 = 교정 후 유의
+#   sme: effect, sf, int, mean, gpcm, nrm (비율), p_adj  /  막대 = 차이(%p), 표시 = 교정 후 유의
 plot_model_effects <- function(sme, highest, subdir) {
   for (tm in highest) {
     fs <- model_factors(tm)
-    d  <- sme %>% filter(effect == tm)
-    long <- bind_rows(d %>% mutate(model = LAB$gpcm, value = 100 * gpcm),
-                      d %>% mutate(model = LAB$nrm,  value = 100 * nrm)) %>%
-      mutate(model = factor(model, levels = c(LAB$gpcm, LAB$nrm)))
-    marks <- d %>% mutate(value = 100 * pmax(gpcm, nrm), label = sig_mark(p_adj))
-    ytop  <- max(100, max(long$value) + 8)
+    d  <- sme %>% filter(effect == tm) %>%
+      mutate(diff = 100 * (nrm - gpcm), side = diff_side(diff), label = sig_mark(p_adj),
+             vj = ifelse(diff >= 0, -0.4, 1.4))
     if (!length(fs)) {
-      p2 <- ggplot(long, aes(x = model, y = value, fill = model)) +
-        geom_col(width = 0.5, colour = "black", linewidth = 0.3) +
-        geom_text(data = marks, aes(x = 1.5, y = value, label = label), inherit.aes = FALSE,
-                  vjust = -0.8, size = FONT_PT / PT, family = FONT_FAMILY) +
-        scale_fill_manual(values = c("white", "grey40"), guide = "none") +
-        scale_y_continuous(limits = c(0, ytop), expand = expansion(mult = c(0, 0.03))) +
-        labs(x = LAB$model, y = LAB$trans) + theme_thesis()
-      save_fig(p2, subdir, "simple_effects_model", 8, FIG_WIDTH_CM / 2)
+      d$x <- factor(LAB$model)
+      p2 <- ggplot(d, aes(x = x, y = diff, fill = side)) + diff_layers() + diff_scale_y(d$diff) +
+        geom_text(aes(label = label, vjust = vj), size = (FONT_PT - 1) / PT, family = FONT_FAMILY) +
+        labs(x = NULL, y = DIFF_AXIS)
+      save_fig(p2, subdir, "simple_effects_model", 9, FIG_WIDTH_CM / 2)
       next
     }
     xv <- if ("sf" %in% fs) "sf" else fs[1]
     others <- setdiff(fs, xv)
-    long[[xv]]  <- factor(long[[xv]],  levels = list(sf = SF_LEVELS, int = INT_LEVELS, mean = MEAN_LEVELS)[[xv]])
-    marks[[xv]] <- factor(marks[[xv]], levels = levels(long[[xv]]))
-    for (f in others) {
-      long[[FACTOR_COL[[f]]]]  <- factor(long[[f]],  levels = list(int = INT_LEVELS, mean = MEAN_LEVELS, sf = SF_LEVELS)[[f]])
-      marks[[FACTOR_COL[[f]]]] <- factor(marks[[f]], levels = levels(long[[FACTOR_COL[[f]]]]))
-    }
-    p2 <- ggplot(long, aes(x = .data[[xv]], y = value, group = model, colour = model, linetype = model, shape = model)) +
-      geom_line(linewidth = 0.75) + geom_point(size = 2.3) +
-      geom_text(data = marks, aes(x = .data[[xv]], y = value, label = label), inherit.aes = FALSE,
-                vjust = -1, size = (FONT_PT - 1) / PT, family = FONT_FAMILY) +
-      series_scales(levels(long$model), LAB$model) +
-      scale_y_continuous(limits = c(0, ytop)) +
-      labs(x = FACTOR_LAB[[xv]], y = LAB$trans) + theme_thesis()
-    h <- 8
+    lv_of <- list(sf = SF_LEVELS, int = INT_LEVELS, mean = MEAN_LEVELS)
+    d[[xv]] <- factor(d[[xv]], levels = lv_of[[xv]])
+    for (f in others) d[[FACTOR_COL[[f]]]] <- factor(d[[f]], levels = lv_of[[f]])
+    p2 <- ggplot(d, aes(x = .data[[xv]], y = diff, fill = side)) + diff_layers() + diff_scale_y(d$diff) +
+      geom_text(aes(label = label, vjust = vj), size = (FONT_PT - 1) / PT, family = FONT_FAMILY) +
+      labs(x = FACTOR_LAB[[xv]], y = DIFF_AXIS)
+    h <- 9
     if (length(others) == 1) {
       f <- others
       p2 <- p2 + facet_grid(cols = vars(.data[[FACTOR_COL[[f]]]]),
                             labeller = labeller(.cols = function(x) paste0(FACTOR_LAB[[f]], " = ", x)))
-      h <- H_1X3
+      h <- H_1X3 + 0.5
     } else if (length(others) == 2) {
       p2 <- p2 + facet_3x3(); h <- H_3X3
     }
     w <- if (length(others)) FIG_WIDTH_CM else FIG_WIDTH_CM * 0.6
     save_fig(p2, subdir, paste0("simple_effects_", gsub(":", "_x_", tm)), h, w)
   }
+}
+
+# NRM 조건별 전치 비율 (막대) 중 채점함수 전치 동반 몫 (짙은 회색) — 막대 위 숫자 = 전치 중 채점함수 전치 비중(%)
+#   d: f_sf, f_int, f_mean, nrm, nrm_sfrev, nrm_nosfrev (%), share_sfrev (%)
+SFREV_LAB <- c(no = "채점함수 전치 없음", yes = "채점함수 전치 동반")
+plot_nrm_sfrev <- function(d) {
+  long <- bind_rows(d %>% transmute(f_sf, f_int, f_mean, part = SFREV_LAB[["no"]], value = nrm_nosfrev),
+                    d %>% transmute(f_sf, f_int, f_mean, part = SFREV_LAB[["yes"]], value = nrm_sfrev)) %>%
+    mutate(part = factor(part, levels = SFREV_LAB))
+  lab <- d %>% mutate(label = ifelse(is.na(share_sfrev), "", sprintf("%.0f%%", share_sfrev)))
+  ggplot(long, aes(x = f_sf, y = value, fill = part)) +
+    geom_col(width = 0.6, colour = "black", linewidth = 0.3, position = position_stack(reverse = TRUE)) +
+    geom_text(data = lab, aes(x = f_sf, y = nrm, label = label), inherit.aes = FALSE, vjust = -0.4,
+              size = (FONT_PT - 2) / PT, family = FONT_FAMILY) +
+    scale_fill_manual(values = setNames(c("grey80", "grey20"), SFREV_LAB), name = NULL) +
+    scale_y_continuous(limits = c(0, max(100, max(d$nrm) * 1.12)), expand = expansion(mult = c(0, 0.03))) +
+    facet_3x3() + labs(x = LAB$sf, y = paste0("NRM ", LAB$trans)) + theme_thesis()
 }
 
 write_summary <- function(lines, name) {
@@ -786,9 +832,14 @@ logit_emm_df <- function(lc, by) {
 chi_label <- function(chisq, p_adj) sprintf("chi^2 == \'%s%s\'", formatC(chisq, format = "f", digits = 2, big.mark = ","),
                                             ifelse(p_adj < ALPHA, sig_mark(p_adj), " (n.s.)"))
 
-fmt_logit_effects <- function(eff, lc) {
-  eff %>% transmute(`변동원` = vapply(term, term_label, ""), `LR χ²` = round(chisq, 2), df,
-                    `유의` = sig_mark(p), p = fmt_p(p), `의사 R²` = round(pR2, 4))
+fmt_logit_effects <- function(eff, lc, fit = NULL) {
+  out <- eff %>% transmute(`변동원` = vapply(term, term_label, ""), `LR χ²` = round(chisq, 2), df,
+                           `유의` = sig_mark(p), p = fmt_p(p), `의사 R²` = round(pR2, 4))
+  if (!is.null(fit))
+    out <- bind_rows(out, data.frame(`변동원` = "전체 모형(영모형 대비)", `LR χ²` = round(fit$chisq, 2), df = fit$df,
+                                     `유의` = sig_mark(fit$p), p = fmt_p(fit$p), `의사 R²` = round(fit$mcfadden, 4),
+                                     check.names = FALSE))
+  out
 }
 fmt_logit_sme <- function(sme) {
   if (is.null(sme) || !nrow(sme)) return(NULL)
@@ -831,7 +882,7 @@ gee_cells <- function(pairs_df) {
     i <- 2 * c - 1
     V[i, i] <- vg[c]; V[i + 1, i + 1] <- vn[c]; V[i, i + 1] <- V[i + 1, i] <- cv[c]
   }
-  list(lev = lev, th = th, V = V, n = n)
+  list(lev = lev, th = th, V = V, n = n, xg = xg, xn = xn)
 }
 # 모형 차원: "avg" = 두 모형 로짓 평균, "C" = NRM − GPCM, "gpcm"/"nrm" = 한 모형
 model_vec <- function(m) switch(m, avg = c(0.5, 0.5), C = c(-1, 1), gpcm = c(1, 0), nrm = c(0, 1))
@@ -878,4 +929,116 @@ followup_gee <- function(gc, highest) {
     out$p_adj <- p.adjust(out$p, P_ADJUST)
     out
   }))
+}
+
+# =============================================================================
+# 9. 로지스틱 회귀 — 전체 모형 효과크기와 3원 로지스틱 분석 묶음
+# =============================================================================
+# 전체 모형(모든 효과) vs 영모형(절편만)
+#   LR χ²(26), McFadden R² = LR / 영모형 −2LL, Cox–Snell R² = 1 − exp(−LR / N),
+#   Nagelkerke R² = Cox–Snell / 최댓값(1 − exp(−영모형 −2LL / N))
+all_effects_L <- function(obj) do.call(rbind, lapply(names(TERMS), function(tm) {
+  s <- term_spec(TERMS[[tm]]); build_L(obj, s$sf, s$int, s$mean)
+}))
+logit_model_fit <- function(lc) {
+  r  <- lr_test(lc, all_effects_L(lc))
+  cs <- 1 - exp(-r$chisq / lc$N)
+  data.frame(chisq = r$chisq, df = r$df, p = r$p, mcfadden = r$chisq / lc$D0,
+             coxsnell = cs, nagelkerke = cs / (1 - exp(-lc$D0 / lc$N)))
+}
+fmt_model_fit <- function(fit, test_name = "LR χ²") {
+  out <- data.frame(`검정` = test_name, `χ²` = round(fit$chisq, 2), df = fit$df, p = fmt_p(fit$p),
+                    `유의` = sig_mark(fit$p), `McFadden R²` = round(fit$mcfadden, 4),
+                    `Cox–Snell R²` = round(fit$coxsnell, 4), `Nagelkerke R²` = round(fit$nagelkerke, 4),
+                    check.names = FALSE)
+  out
+}
+# GEE 전체 효과: 모든 효과(개체간 26 + 모형 1 + 모형 × 26 = 53) = 0 의 Wald χ²(53)
+#   효과크기는 두 모형 응답을 독립으로 본 이항 로그우도로 계산한 기술 지표 (GEE 는 우도가 없음)
+gee_model_fit <- function(gc) {
+  Lb <- kronecker(all_effects_L(gc), matrix(model_vec("avg"), nrow = 1))
+  Lw <- rbind(build_L2(gc, "C"), kronecker(all_effects_L(gc), matrix(model_vec("C"), nrow = 1)))
+  w  <- wald_test(gc, rbind(Lb, Lw))
+  x <- c(gc$xg, gc$xn) + LOGIT_CC; n <- c(gc$n, gc$n) + 2 * LOGIT_CC
+  ll_sat <- ll_binom(x, n, x / n); ll_null <- ll_binom(sum(x), sum(n), sum(x) / sum(n))
+  N  <- 2 * sum(gc$n); LR <- 2 * (ll_sat - ll_null); D0 <- -2 * ll_null
+  cs <- 1 - exp(-LR / N)
+  data.frame(chisq = w$chisq, df = w$df, p = w$p, mcfadden = LR / D0, coxsnell = cs,
+             nagelkerke = cs / (1 - exp(-D0 / N)))
+}
+
+decide_type <- function(eff) {
+  row <- function(tm) eff[eff$term == tm, ]
+  if (is_sig(row("sf:int:mean"))) "three_way" else if (is_sig(row("sf:int")) || is_sig(row("sf:mean"))) "two_way" else
+    if (is_sig(row("sf"))) "main" else "none"
+}
+
+# 3원 로지스틱 회귀 전체 (효과 검정, 전체 효과크기, 후속분석, 표, 그림, 요약)
+#   reps: 반복 자료 (f_sf, f_int, f_mean, ycol), ycol: 0/1 종속변인 열, forced: 후속분석 고정 (NULL = 로지스틱 결과로)
+run_logit_3way <- function(reps, ycol, subdir, title, ylab = LAB$trans, forced = NULL) {
+  info <- measure_info("trans")
+  lc   <- logit_cells(reps, ycol)
+  eff  <- logit_effects(lc)
+  fitm <- logit_model_fit(lc)
+  fu   <- followup_logit(lc, eff, forced)
+
+  desc <- data.frame(lc$grid, n = lc$n, x = lc$x)
+  save_table(desc %>% transmute(`채점함수 간격` = f_sf, `경계모수 간격` = f_int, `문항 심각도` = f_mean,
+                                `반복 수` = n, `해당 반복 수` = x, `비율(%)` = round(100 * x / n, 2)), subdir, "descriptive")
+  save_table(fmt_logit_effects(eff, lc, fitm), subdir, "logistic")
+  save_table(fmt_model_fit(fitm), subdir, "model_fit")
+  if (!is.null(fu$sme))   save_table(fmt_logit_sme(fu$sme),   subdir, "simple_main_effects")
+  if (!is.null(fu$sint))  save_table(fmt_logit_sme(fu$sint),  subdir, "simple_interactions")
+  if (!is.null(fu$pairs)) save_table(fmt_logit_pairs(fu$pairs), subdir, "pairwise")
+  if (fu$type != "three_way" && !is.null(fu$sme_cells)) {
+    save_table(fmt_logit_sme(fu$sme_cells),     subdir, "simple_main_effects_9cells")
+    save_table(fmt_logit_pairs(fu$pairs_cells), subdir, "pairwise_9cells")
+  }
+
+  if (!is.null(fu$sme_cells)) {
+    em <- add_letters(logit_emm_df(lc, c("sf", "int", "mean")), fu$pairs_cells, c("int", "mean"))
+    annot <- fu$sme_cells %>% transmute(int, mean, label = chi_label(chisq, p_adj))
+    save_fig(plot_sme_lines(em, info, ylab, "3x3", annot = annot), subdir, "simple_main_effects_3x3", H_3X3)
+  }
+  if (fu$type == "three_way") {
+    for (eff2 in c("sf:int", "sf:mean")) {
+      line_var  <- setdiff(TERMS[[eff2]], "sf")
+      facet_var <- setdiff(c("int", "mean"), line_var)
+      si <- fu$sint %>% filter(effect == eff2)
+      annot2 <- data.frame(si$at, label = chi_label(si$chisq, si$p_adj)); names(annot2)[1] <- facet_var
+      save_fig(plot_sint_lines(logit_emm_df(lc, c("sf", "int", "mean")), info, ylab, line_var, facet_var, annot2),
+               subdir, paste0("simple_interaction_sf_x_", line_var, "_by_", facet_var), H_1X3 + 1.5)
+    }
+  } else if (fu$type == "two_way") {
+    for (tm in unique(fu$sme$effect)) {
+      m  <- setdiff(TERMS[[tm]], "sf")
+      pw <- fu$pairs %>% filter(effect == tm); pw[[m]] <- pw$at
+      em <- add_letters(logit_emm_df(lc, c("sf", m)), pw, m)
+      sm <- fu$sme %>% filter(effect == tm)
+      annot <- data.frame(sm$at, label = chi_label(sm$chisq, sm$p_adj)); names(annot)[1] <- m
+      save_fig(plot_sme_lines(em, info, ylab, "1x3", facet_var = m, annot = annot), subdir,
+               paste0("simple_main_effects_by_", m), H_1X3)
+    }
+  } else if (fu$type == "main") {
+    em <- add_letters(logit_emm_df(lc, "sf"), fu$pairs, character(0))
+    save_fig(plot_sme_lines(em, info, ylab, "none"), subdir, "posthoc_sf", 8, FIG_WIDTH_CM / 2)
+  }
+
+  r3 <- eff[eff$term == "sf:int:mean", ]
+  pv <- function(p) ifelse(p < .001, "< .001", paste("=", fmt_p(p)))
+  lines <- c(sprintf("[%s] N = %d, 삼원상호작용 LR χ²(%d) = %.2f, p %s", title, lc$N, r3$df, r3$chisq, pv(r3$p)),
+             sprintf("    → %s", fu$note),
+             sprintf("    (로지스틱 결과만으로 정한 후속분석 유형: %s)", decide_type(eff)),
+             sprintf("    %-40s LR χ²(%d) = %9.2f, p %s, 의사 R² = %.4f", vapply(eff$term, term_label, ""), eff$df,
+                     eff$chisq, pv(eff$p), eff$pR2),
+             sprintf("    %-40s LR χ²(%d) = %9.2f, p %s | McFadden R² = %.4f, Cox–Snell R² = %.4f, Nagelkerke R² = %.4f",
+                     "전체 모형(영모형 대비)", fitm$df, fitm$chisq, pv(fitm$p), fitm$mcfadden, fitm$coxsnell, fitm$nagelkerke),
+             "")
+  list(lc = lc, eff = eff, fit = fitm, fu = fu, summary = lines)
+}
+
+# NRM 채점함수 전치 표시: 인접 채점함수 차이 ak_k − ak_{k−1} ≤ 0 (k ∈ SF_REV_POSITIONS) 이 하나라도 있음
+flag_sf_rev <- function(df) {
+  dak <- cbind(df$ak1 - df$ak0, df$ak2 - df$ak1, df$ak3 - df$ak2, df$ak4 - df$ak3)
+  apply(dak[, SF_REV_POSITIONS, drop = FALSE] <= 0, 1, any)
 }

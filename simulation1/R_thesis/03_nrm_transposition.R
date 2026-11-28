@@ -25,8 +25,9 @@
 #     simple_effects_model.csv 모형 차이 단순주효과 (해당할 때)
 #     sf_reversal.csv          조건별 NRM 전치를 채점함수 전치 동반 / 없음으로 나눈 비율
 #   figures/nrm_transposition/
-#     comparison_3x3.png       조건별 GPCM 막대(흰색) vs NRM 막대(채점함수 전치 동반 = 검정, 없음 = 회색)
-#     simple_effects_<효과>.png 모형 차이 단순주효과 그림 (GPCM 실선·NRM 점선, * = 교정 후 유의)
+#     difference_3x3.png       조건별 전치 비율 차이 NRM − GPCM (0 위 = NRM 이 더 높음·짙은 회색, 아래 = GPCM 이 더 높음·흰색)
+#     nrm_sf_reversal_3x3.png  NRM 조건별 전치 비율 (채점함수 전치 동반 = 짙은 회색, 없음 = 옅은 회색), 막대 위 = 전치 중 채점함수 전치 비중
+#     simple_effects_<효과>.png 모형 차이 단순주효과 그림 (차이 막대, 0 기준, * = 교정 후 유의)
 #   summary_nrm_transposition.txt
 # =============================================================================
 
@@ -80,21 +81,11 @@ save_table(mx$table %>% transmute(`구분` = part, `변동원` = source, SS = ro
                                   `편η²` = round(peta2, 4)), SUB, "mixed_anova")
 fu <- followup_mixed(mx)
 
-# ── 그림 1: 조건별 GPCM vs NRM (NRM 은 채점함수 전치 동반 여부로 나눔) ─────
-bars <- bind_rows(
-  desc %>% transmute(f_sf, f_int, f_mean, part = LAB$gpcm, value = gpcm, off = -0.2),
-  desc %>% transmute(f_sf, f_int, f_mean, part = LAB$sf_rev_no, value = nrm_nosfrev, off = 0.2),
-  desc %>% transmute(f_sf, f_int, f_mean, part = LAB$sf_rev_yes, value = nrm_sfrev, off = 0.2)) %>%
-  mutate(x = as.numeric(f_sf) + off,
-         part = factor(part, levels = c(LAB$gpcm, LAB$sf_rev_no, LAB$sf_rev_yes)))
-p1 <- ggplot(bars, aes(x = x, y = value, fill = part)) +
-  geom_col(width = 0.38, colour = "black", linewidth = 0.3, position = position_stack(reverse = TRUE)) +
-  scale_fill_manual(values = setNames(c("white", "grey65", "grey15"), levels(bars$part)), name = NULL) +
-  scale_x_continuous(breaks = seq_along(SF_LEVELS), labels = SF_LEVELS) +
-  scale_y_continuous(limits = c(0, max(100, max(desc$nrm, desc$gpcm))), expand = expansion(mult = c(0, 0.03))) +
-  facet_3x3() + labs(x = LAB$sf, y = LAB$trans) + theme_thesis() +
-  guides(fill = guide_legend(nrow = 2, byrow = TRUE))
-save_fig(p1, SUB, "comparison_3x3", H_3X3 + 1)
+# ── 그림 1: 조건별 전치 비율 차이 (NRM − GPCM) ─────────────────────────────
+save_fig(plot_diff_bars(desc %>% transmute(f_sf, f_int, f_mean, diff)), SUB, "difference_3x3", H_3X3 + 1)
+
+# ── 그림 1-2: NRM 조건별 전치 비율과 그중 채점함수 전치 비중 (GPCM 과 비교하지 않음) ─
+save_fig(plot_nrm_sfrev(desc), SUB, "nrm_sf_reversal_3x3", H_3X3 + 1)
 
 # ── 그림 2: 모형 차이 단순주효과 ────────────────────────────────────────────
 if (!is.null(fu$sme)) {

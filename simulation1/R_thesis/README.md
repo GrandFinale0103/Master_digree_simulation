@@ -19,7 +19,7 @@ source("R_thesis/run_all.R", encoding = "UTF-8")
 | `02_gpcm.R` | GPCM 전치 비율, b1~b4 Bias·RMSE — 3원 분산분석과 후속분석 |
 | `03_nrm_transposition.R` | 전치 비율 GPCM vs NRM — 사원혼합분산분석, 채점함수 전치로 인한 전치 비율 |
 | `04_nrm_error.R` | NRM b1~b4 Bias·RMSE — 전체 / 극단값 제외 / 채점함수 전치 제외 각각 3원 분산분석과 후속분석 |
-| `05_transposition_logit.R` | 전치 발생 비율의 로지스틱 회귀 버전 — GPCM 3원 로지스틱, GPCM vs NRM GEE 로지스틱, 같은 후속분석 |
+| `05_transposition_logit.R` | 전치 발생 비율 로지스틱 회귀 — GPCM 3원, NRM 3원, NRM 채점함수 전치로 인한 전치 3원, GPCM vs NRM GEE |
 
 ## 분석 방법
 
@@ -37,6 +37,10 @@ source("R_thesis/run_all.R", encoding = "UTF-8")
 | 채점함수 포함 이원상호작용만 | 상대 변인 수준마다 채점함수 간격의 단순주효과 + 쌍별 비교 |
 | 채점함수 주효과만 | 채점함수 간격 사후검정 (쌍별 비교) |
 
+- **9개 조건 단순주효과 항상 진행** (`ALWAYS_CELL_SME = TRUE`): GPCM vs NRM 비교를 뺀 모든 3원 분석에서
+  삼원상호작용이 유의하지 않아도 경계모수 간격 × 문항 심각도 9개 조건마다 채점함수 간격의 단순주효과와 쌍별 비교(문자 a, b, c)를 진행
+  → `simple_main_effects_9cells.csv`, `pairwise_9cells.csv`, `simple_main_effects_3x3.png`
+  (삼원상호작용이 유의하면 같은 내용이 `simple_main_effects.csv`, `pairwise.csv` 에 있음)
 - 오차항: 전체 모형의 MSE (pooled error)
 - 다중비교 교정: Dunn(Bonferroni) — 단순주효과 묶음(9개 또는 3개), 쌍별 비교는 한 조건 안의 3쌍 (`P_ADJUST` 로 "holm" 가능)
 - 그림의 문자(a, b, c): 같은 문자를 공유하는 채점함수 간격끼리는 교정 후 차이가 유의하지 않음
@@ -58,12 +62,20 @@ source("R_thesis/run_all.R", encoding = "UTF-8")
 | NRM(채점함수 전치 제외) | 추정 채점함수에 전치가 있는 반복만 제외 |
 
 **로지스틱 회귀 (전치 발생 비율만, `05_transposition_logit.R`)**
+- 3원 로지스틱 회귀 세 가지 (같은 절차·같은 표·같은 그림)
+  1. GPCM 전치 (`gpcm_transposition_logit`)
+  2. NRM 전치, NRM 만 (`nrm_only_transposition_logit`)
+  3. NRM 채점함수 전치로 인한 경계모수 전치 (`nrm_sfrev_transposition_logit`) — 종속변인 `SFREV_DENOM`:
+     `"all"` = 전체 반복 중 경계모수 전치 + 채점함수 전치가 함께 일어난 비율 (기본), `"transposed"` = 전치 반복 중 채점함수 전치 비율
+- 전체 효과크기: 전체 모형 vs 영모형 LR χ²(26), McFadden·Cox–Snell·Nagelkerke R² (`model_fit.csv`, `logistic.csv` 마지막 행)
+  GEE 는 모든 효과 Wald χ²(53) 과, 두 모형 응답을 독립으로 본 이항 우도로 계산한 의사 R² (기술 지표)
 - GPCM 전치: 3원 로지스틱 회귀, 효과 검정 = 우도비(LR) χ² (Type III, 로짓 척도의 가중하지 않은 주변평균)
   — `car::Anova(glm, type = 3, test = "LR")` 합-0 대비와 같음 (검증함). 효과크기: 의사 R² = LR χ² / 영모형 이탈도
 - GPCM vs NRM 전치: 같은 반복의 짝 자료 → 반복을 군집으로 둔 GEE 로지스틱 (로버스트 공분산), Wald χ²
   — `geepack::geeglm` 과 같음 (검증함). 개체간 효과 = 두 모형 로짓 평균, 모형 효과 = 로짓 차이(log 승산비)
-- 후속분석: 분산분석에서 진행한 단순주효과·단순상호작용·쌍별 비교·모형 차이 단순주효과를 **같은 검정으로** 로지스틱으로 다시 함
-  (`LOGIT_FOLLOWUP = "anova"`, 기본). `"own"` 이면 로지스틱 결과의 유의성으로 따로 정함
+- 후속분석: GPCM 과 GEE 는 분산분석에서 진행한 단순주효과·단순상호작용·쌍별 비교·모형 차이 단순주효과를 **같은 검정으로** 로지스틱으로 다시 함
+  (`LOGIT_FOLLOWUP = "anova"`, 기본). `"own"` 이면 로지스틱 결과의 유의성으로 따로 정함.
+  NRM 만의 두 분석(2·3)은 대응하는 분산분석이 없어 로지스틱 결과로 정함
   쌍별 비교와 모형 차이는 승산비(OR)와 95% 신뢰구간도 제시
 - 셀 보정 `LOGIT_CC = 0.5`: 모든 셀의 전치 수에 0.5, 반복 수에 1 을 더함 (Haldane–Anscombe 보정)
   전치 0% 셀이 있으면 로짓이 무한대가 되어 검정이 계산되지 않는 분리 문제를 막음 (포화 모형에서 Firth 벌점 최대우도와 같음)
@@ -97,8 +109,9 @@ source("R_thesis/run_all.R", encoding = "UTF-8")
 | `simple_main_effects_3x3.png` | 삼원상호작용 유의 시: 조건별 추정값 ±95% CI, 패널마다 단순주효과 F(교정 후 유의 표시), 문자 = 쌍별 비교 |
 | `simple_interaction_sf_x_int_by_mean.png` 등 | 단순상호작용 그림 (패널의 F = 단순상호작용 검정) |
 | `simple_main_effects_by_*.png`, `posthoc_sf.png` | 이원상호작용만 / 주효과만 유의할 때 |
-| `comparison_3x3.png` | 전치 비율: GPCM(흰 막대) vs NRM(회색 = 채점함수 전치 없음, 검정 = 채점함수 전치 동반) |
-| `simple_effects_model_x_*.png` | 모형 차이 단순주효과 (GPCM 실선·NRM 점선, 별표 = 교정 후 유의) |
+| `difference_3x3.png` | 전치 비율 차이 NRM − GPCM: 0 위 = NRM 이 더 높음(짙은 회색), 아래 = GPCM 이 더 높음(흰색) |
+| `nrm_sf_reversal_3x3.png` | NRM 전치 비율 (짙은 회색 = 채점함수 전치 동반, 옅은 회색 = 없음), 막대 위 숫자 = 전치 중 채점함수 전치 비중 |
+| `simple_effects_model_x_*.png` | 모형 차이 단순주효과: 차이 막대(0 기준, 위 = NRM, 아래 = GPCM), 별표 = 교정 후 유의 |
 | `compare_<bias/rmse>_b<k>.png`, `_no_all.png` | GPCM 과 NRM 세 집합 비교 (`_no_all` = NRM(전체) 제외판) |
 
 ## 그림 규칙
