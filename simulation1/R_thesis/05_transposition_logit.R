@@ -22,7 +22,7 @@
 #     descriptive.csv, logistic.csv (마지막 행 = 전체 모형), model_fit.csv (전체 효과크기),
 #     simple_main_effects.csv, simple_interactions.csv, pairwise.csv, simple_main_effects_9cells.csv, pairwise_9cells.csv
 #     simple_main_effects_3x3.png (9개 조건, χ², 문자 a·b·c), simple_interaction_*.png 등
-#   figures/nrm_only_transposition_logit/transposition_bar_3x3.png — NRM 조건별 전치 비율 막대 (막대 위 = %)
+#     descriptive_3x3.png — 조건별 비율 막대 (02번 GPCM 전치 기술 그림과 같은 형식)
 #   tables/gpcm_transposition_logit/anova_vs_logit.csv — 분산분석 F 와 로지스틱 χ² 유의성 비교
 #   tables/nrm_transposition_logit/ gee_wald.csv, model_fit.csv, simple_effects_model.csv, anova_vs_logit.csv
 #   figures/nrm_transposition_logit/simple_effects_*.png — 모형 차이 막대 (0 기준)
@@ -67,8 +67,6 @@ if (!file.exists(file.path(DATA_DIR, "nrm_item1.rds"))) {
   # 2. NRM 전치 (NRM 만)
   # ===========================================================================
   r2 <- run_logit_3way(n, "transposed", "nrm_only_transposition_logit", "NRM 전치 — 로지스틱")
-  save_fig(plot_rate_bars(describe_cells(n, "trans"), paste0("NRM ", LAB$trans)),
-           "nrm_only_transposition_logit", "transposition_bar_3x3", H_3X3 + 1)
   summ <- c(summ, r2$summary)
 
   # ===========================================================================

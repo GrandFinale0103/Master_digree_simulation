@@ -766,10 +766,7 @@ run_between_analysis <- function(reps, measure, param, subdir, title, ygroup = N
   dplot <- desc %>% mutate(y = value)
   yr <- if (is.null(yax)) pad_range(dplot$y, include0 = info$zero) else yax$lim
   p_desc <- if (measure == "trans") {
-    ggplot(dplot, aes(x = f_sf, y = y)) +
-      geom_col(width = 0.6, fill = "grey65", colour = "black", linewidth = 0.3) +
-      scale_y_continuous(limits = c(0, max(100, yr[2])), expand = expansion(mult = c(0, 0.03))) +
-      facet_3x3() + labs(x = LAB$sf, y = ylab) + theme_thesis()
+    plot_trans_bars(dplot, ylab)
   } else {
     ggplot(dplot, aes(x = f_sf, y = y, group = 1)) +
       { if (info$zero) geom_hline(yintercept = 0, colour = "grey55", linewidth = 0.4) } +
@@ -908,13 +905,11 @@ plot_nrm_sfrev <- function(d) {
     facet_3x3() + labs(x = LAB$sf, y = paste0("NRM ", LAB$trans)) + theme_thesis()
 }
 
-# 조건별 전치 비율 막대 (3×3, 막대 위 = 비율 %)
-plot_rate_bars <- function(d, ylab) {   # d: f_sf, f_int, f_mean, value (%)
-  top <- min(100, max(d$value) * 1.18 + 2)
+# 조건별 전치 비율 막대 (3×3 기술 그림, y축 0~100%) — GPCM 분산분석·모든 로지스틱 분석 공통
+plot_trans_bars <- function(d, ylab) {   # d: f_sf, f_int, f_mean, value (%)
   ggplot(d, aes(x = f_sf, y = value)) +
-    geom_col(width = 0.6, fill = "grey55", colour = "black", linewidth = 0.3) +
-    geom_text(aes(label = sprintf("%.1f", value)), vjust = -0.4, size = (FONT_PT - 2) / PT, family = FONT_FAMILY) +
-    scale_y_continuous(limits = c(0, top), expand = expansion(mult = c(0, 0.03))) +
+    geom_col(width = 0.6, fill = "grey65", colour = "black", linewidth = 0.3) +
+    scale_y_continuous(limits = c(0, max(100, d$value)), expand = expansion(mult = c(0, 0.03))) +
     facet_3x3() + labs(x = LAB$sf, y = ylab) + theme_thesis()
 }
 
@@ -1205,6 +1200,9 @@ run_logit_3way <- function(reps, ycol, subdir, title, ylab = LAB$trans, forced =
   desc <- data.frame(lc$grid, n = lc$n, x = lc$x)
   save_table(desc %>% transmute(`채점함수 간격` = f_sf, `경계모수 간격` = f_int, `문항 심각도` = f_mean,
                                 `반복 수` = n, `해당 반복 수` = x, `비율(%)` = round(100 * x / n, 2)), subdir, "descriptive")
+  save_fig(plot_trans_bars(reps %>% group_by(f_sf, f_int, f_mean) %>%
+                             summarise(value = 100 * mean(.data[[ycol]]), .groups = "drop"), ylab),
+           subdir, "descriptive_3x3", H_3X3)
   save_table(fmt_logit_effects(eff, lc, fitm), subdir, "logistic")
   save_table(fmt_model_fit(fitm), subdir, "model_fit")
   if (!is.null(fu$sme))   save_table(fmt_logit_sme(fu$sme),   subdir, "simple_main_effects")
