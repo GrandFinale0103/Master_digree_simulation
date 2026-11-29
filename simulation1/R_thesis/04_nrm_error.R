@@ -100,7 +100,8 @@ fmt_ext <- function(x) x %>% mutate(
   `함께 제외된 비극단값 수` = n_along) %>%
   rename(`전체 반복` = n, `극단값 수` = n_ext) %>%
   select(-pct, -n_pos, -n_neg, -e_min, -e_med, -e_max, -n_along) %>%
-  relocate(all_of(EXT_BIN_LAB), .after = last_col())
+  relocate(all_of(EXT_BIN_LAB), .after = last_col()) %>%
+  { if (EXTREME_UNIT == "rep") . else select(., -`함께 제외된 비극단값 수`) }   # "param" 이면 함께 제외 없음
 ext_sum <- bind_rows(lapply(PARAMS, function(pm)
   nrm %>% group_by(f_sf, f_int, f_mean) %>% group_modify(~ ext_stats(.x, pm)) %>% ungroup() %>% mutate(param = pm)))
 save_table(ext_sum %>% transmute(`채점함수 간격` = f_sf, `경계모수 간격` = f_int, `문항 심각도` = f_mean, `경계모수` = param,

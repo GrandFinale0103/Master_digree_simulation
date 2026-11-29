@@ -11,7 +11,8 @@
 #   hist_<b>_sf<간격>_extreme.png  : 같은 히스토그램에 극단값 제외를 표시
 #       회색 띠    = 잘리는 구간 (진모수 ± EXTREME_CUT 바깥, 쇄선 = 경계)
 #       검정 막대  = 극단값 (이 경계모수의 |오차| ≥ EXTREME_CUT)
-#       진회색 막대 = 함께 제외 (EXTREME_UNIT = "rep": 다른 경계모수가 극단값이라 반복째 빠진 값)
+#       진회색 막대 = 함께 제외 (EXTREME_UNIT = "rep" 일 때만: 다른 경계모수가 극단값이라 반복째 빠진 값,
+#                     "param" 이면 이 막대와 범례 항목이 없음)
 #       옅은 막대  = 남는 값
 #       점선 = 극단값 제외 후 추정치 평균
 #
@@ -40,6 +41,8 @@ nrm <- nrm_flags(prepare_reps(readRDS(file.path(DATA_DIR, "nrm_item1.rds"))))
 
 ST_LAB  <- c(keep = "남는 값", along = "함께 제외(반복 단위)", ext = "극단값")
 ST_FILL <- setNames(c("grey80", "grey45", "black"), ST_LAB)
+# EXTREME_UNIT = "param" 이면 함께 제외되는 값이 없으므로 범례에서도 뺌
+if (EXTREME_UNIT != "rep") { ST_LAB <- ST_LAB[c("keep", "ext")]; ST_FILL <- ST_FILL[ST_LAB] }
 LN_LAB  <- c(true = "진모수", mean = "추정치 평균", mean_keep = "평균(극단값 제외)")
 LN_TYPE <- setNames(c("solid", "dashed", "dotted"), LN_LAB)
 
@@ -57,7 +60,7 @@ hist_plot <- function(d, pm, sf_lab, rng, extreme, mode) {
                     is_ext = abs(.data[[paste0("err_", pm)]]) >= EXTREME_CUT,
                     status = ifelse(is_ext, "ext",
                                     ifelse(EXTREME_UNIT == "rep" & extreme_rep, "along", "keep")),
-                    status = factor(ST_LAB[status], levels = ST_LAB))
+                    status = factor(unname(ST_LAB[status]), levels = ST_LAB))
   cells <- d %>% group_by(f_int, f_mean) %>%
     summarise(true = first(true), mean = mean(est), mean_keep = mean(est[status == ST_LAB[["keep"]]]),
               .groups = "drop")
