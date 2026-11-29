@@ -20,7 +20,8 @@
 #   "pseudo_log": 0 근처는 거의 선형, 멀어질수록 로그 — 극단값(수십~수천)과 몰려 있는 값을 한 그림에
 #   "linear"    : 보통 눈금 (극단값이 크면 몰려 있는 값이 막대 하나로 보임)
 #   x축 범위 = 그 경계모수 추정치 전체 범위 (세 채점함수 간격 그림 공통, 두 판 공통).
-#   잘리는 경계(진모수 ± EXTREME_CUT)가 범위 밖이면 그 패널에는 경계선 대신 "경계 ±… 범위 밖" 이라고 적음
+#   잘리는 경계(진모수 ± EXTREME_CUT)가 범위 밖이면 그 패널에는 경계선이 보이지 않음
+#   패널 안에는 글자를 적지 않음 (극단값 수·기준은 본문에)
 #
 # 출력: R_thesis/output/figures/nrm_histograms/
 # =============================================================================
@@ -59,13 +60,12 @@ hist_plot <- function(d, pm, sf_lab, rng, extreme, mode) {
                     status = factor(ST_LAB[status], levels = ST_LAB))
   cells <- d %>% group_by(f_int, f_mean) %>%
     summarise(true = first(true), mean = mean(est), mean_keep = mean(est[status == ST_LAB[["keep"]]]),
-              n_ext = sum(status == ST_LAB[["ext"]]), n_along = sum(status == ST_LAB[["along"]]), .groups = "drop")
+              .groups = "drop")
   lines <- bind_rows(
     cells %>% transmute(f_int, f_mean, type = LN_LAB[["true"]], x = true),
     cells %>% transmute(f_int, f_mean, type = LN_LAB[["mean"]], x = mean),
     if (extreme) cells %>% transmute(f_int, f_mean, type = LN_LAB[["mean_keep"]], x = mean_keep)) %>%
     mutate(type = factor(type, levels = LN_LAB))
-  cells <- cells %>% mutate(out = true - EXTREME_CUT < rng[1] & true + EXTREME_CUT > rng[2])
   brk <- if (mode == "pseudo_log") {
     tr <- scales::pseudo_log_trans(sigma = 1, base = 10)
     tr$inverse(seq(tr$transform(rng[1]), tr$transform(rng[2]), length.out = HIST_BINS + 1))
@@ -83,13 +83,7 @@ hist_plot <- function(d, pm, sf_lab, rng, extreme, mode) {
       geom_histogram(aes(fill = status), breaks = brk, colour = "black", linewidth = 0.15) +
       geom_rug(aes(colour = status), sides = "b", length = unit(0.03, "npc"), linewidth = 0.3) +
       scale_fill_manual(values = ST_FILL, name = NULL, drop = FALSE) +
-      scale_colour_manual(values = ST_FILL, name = NULL, drop = FALSE) +
-      geom_label(data = cells %>% mutate(lab = if (EXTREME_UNIT == "rep") sprintf("극단 %d / 함께 %d", n_ext, n_along)
-                                               else sprintf("극단 %d", n_ext),
-                                         lab = ifelse(out, paste0(lab, sprintf("\n경계 ±%g 범위 밖", EXTREME_CUT)), lab)),
-                 aes(x = Inf, y = Inf, label = lab), inherit.aes = FALSE, hjust = 1, vjust = 1,
-                 size = (FONT_PT - 3) / PT, family = FONT_FAMILY, fill = "white", label.size = 0,
-                 label.padding = unit(1.5, "pt"))
+      scale_colour_manual(values = ST_FILL, name = NULL, drop = FALSE)
   } else {
     p <- p + geom_histogram(breaks = brk, fill = "grey65", colour = "black", linewidth = 0.15) +
       geom_rug(sides = "b", length = unit(0.03, "npc"), linewidth = 0.3, colour = "grey20")
