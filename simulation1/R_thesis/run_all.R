@@ -17,7 +17,8 @@ scripts <- c(
   "02_gpcm.R",               # GPCM 전치·Bias·RMSE
   "03_nrm_transposition.R",  # 전치 비율 GPCM vs NRM (사원혼합분산분석)
   "04_nrm_error.R",          # NRM Bias·RMSE (전체 / 극단값 제외 / 채점함수 전치 제외)
-  "05_transposition_logit.R" # 전치 비율 로지스틱 회귀 버전 (GPCM 3원, GPCM vs NRM GEE)
+  "05_transposition_logit.R", # 전치 비율 로지스틱 회귀 버전 (GPCM 3원, GPCM vs NRM GEE)
+  "06_nrm_histograms.R"       # NRM 경계모수 추정치 히스토그램 (전체 / 극단값 제외 표시)
 )
 
 failed <- character(0)
