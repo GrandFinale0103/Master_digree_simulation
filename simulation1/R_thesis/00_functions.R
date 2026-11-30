@@ -1023,6 +1023,57 @@ pairwise_sf_logit <- function(lc, int = "avg", mean = "avg") {
   out$p_adj <- p.adjust(out$p, P_ADJUST)
   out
 }
+# 주효과 사후분석: 한 요인의 수준 쌍 비교 (다른 두 요인은 로짓 척도에서 평균 = 가중하지 않은 주변평균)
+#   교정은 요인마다 따로 (P_ADJUST, 요인당 비교 3개)
+pairwise_main_logit <- function(lc, f) {
+  lv <- lc$lev[[f]]; cmb <- combn(length(lv), 2)
+  out <- bind_rows(lapply(seq_len(ncol(cmb)), function(j) {
+    v <- numeric(length(lv)); v[cmb[1, j]] <- 1; v[cmb[2, j]] <- -1
+    s <- list(sf = "avg", int = "avg", mean = "avg"); s[[f]] <- v
+    L <- build_L(lc, s$sf, s$int, s$mean); e <- logit_est(lc, L)
+    cbind(factor = f, level_a = lv[cmb[1, j]], level_b = lv[cmb[2, j]], OR = exp(e$est),
+          OR_lo = exp(e$est - 1.96 * e$se), OR_hi = exp(e$est + 1.96 * e$se), lr_test(lc, L))
+  }))
+  out$p_adj <- p.adjust(out$p, P_ADJUST)
+  out
+}
+fmt_main_posthoc <- function(pw, eff) {
+  me <- eff[match(pw$factor, eff$term), ]
+  data.frame(`주효과` = FACTOR_LAB[pw$factor],
+             `주효과 LR χ²` = round(me$chisq, 2), `주효과 df` = me$df, `주효과 p` = fmt_p(me$p), `주효과 유의` = sig_mark(me$p),
+             `비교` = sprintf("%s vs %s", pw$level_a, pw$level_b),
+             `승산비(OR)` = signif(pw$OR, 4), `OR 95% 하한` = signif(pw$OR_lo, 4), `OR 95% 상한` = signif(pw$OR_hi, 4),
+             `LR χ²` = round(pw$chisq, 2), df = pw$df, p = fmt_p(pw$p), `교정 p` = fmt_p(pw$p_adj),
+             `유의(교정)` = sig_mark(pw$p_adj), check.names = FALSE)
+}
+# 주효과 사후분석 그림: 1×3 (채점함수 간격 / 경계모수 간격 / 문항 심각도), 주변평균 비율 ±95% CI,
+#   문자 a·b·c = 그 요인 안의 쌍별 비교 (같은 문자 = 교정 후 차이 없음), 패널 왼쪽 위 = 주효과 χ²
+plot_main_posthoc <- function(lc, eff, pw, info, ylab) {
+  fs <- c("sf", "int", "mean")
+  em <- bind_rows(lapply(fs, function(f) {
+    e <- logit_emm_df(lc, f)
+    e$letter <- cld_letters(e[[f]], e$est, pw[pw$factor == f, ])
+    data.frame(factor = f, level = e[[f]], est = e$est, lo = e$lo, hi = e$hi, letter = e$letter)
+  })) %>% mutate(y = info$tr(est), ylo = info$tr(lo), yhi = info$tr(hi),
+                 x = factor(paste(factor, level, sep = "|"),
+                            levels = unlist(lapply(fs, function(f) paste(f, lc$lev[[f]], sep = "|")))),
+                 panel = factor(FACTOR_LAB[factor], levels = FACTOR_LAB[fs]))
+  me <- eff[match(fs, eff$term), ]
+  annot <- data.frame(panel = factor(FACTOR_LAB[fs], levels = FACTOR_LAB[fs]), label = chi_label(me$chisq, me$p))
+  yr <- pad_range(c(em$ylo, em$yhi), include0 = info$zero, top = 0.3)
+  ggplot(em, aes(x = x, y = y, group = factor)) +
+    geom_errorbar(aes(ymin = ylo, ymax = yhi), width = 0.15, linewidth = 0.5) +
+    geom_line(linewidth = 0.7) + geom_point(size = 2.2) +
+    geom_text(aes(y = yhi, label = letter), vjust = -0.5, size = (FONT_PT - 1) / PT, family = FONT_FAMILY) +
+    geom_text(data = annot, aes(x = -Inf, y = Inf, label = label), inherit.aes = FALSE,
+              hjust = -0.08, vjust = 1.4, size = (FONT_PT - 1) / PT, family = FONT_FAMILY, parse = TRUE) +
+    scale_x_discrete(labels = function(x) sub("^.*\\|", "", x)) +
+    facet_wrap(~ panel, nrow = 1, scales = "free_x", strip.position = "bottom") +
+    coord_cartesian(ylim = yr) + labs(x = NULL, y = ylab) + theme_thesis() + pct_breaks(info) +
+    theme(strip.placement = "outside", strip.background = element_blank(),
+          strip.text = element_text(size = FONT_PT))
+}
+
 followup_logit <- function(lc, eff, forced = NULL) {
   followup_core(lc$lev, eff, function(L) lr_test(lc, L),
                 function(int, mean) pairwise_sf_logit(lc, int, mean), forced,
@@ -1190,7 +1241,8 @@ decide_type <- function(eff) {
 
 # 3원 로지스틱 회귀 전체 (효과 검정, 전체 효과크기, 후속분석, 표, 그림, 요약)
 #   reps: 반복 자료 (f_sf, f_int, f_mean, ycol), ycol: 0/1 종속변인 열, forced: 후속분석 고정 (NULL = 로지스틱 결과로)
-run_logit_3way <- function(reps, ycol, subdir, title, ylab = LAB$trans, forced = NULL) {
+#   main_posthoc = TRUE: 세 주효과(채점함수 간격·경계모수 간격·문항 심각도) 모두 사후분석(쌍별 대비) 추가
+run_logit_3way <- function(reps, ycol, subdir, title, ylab = LAB$trans, forced = NULL, main_posthoc = FALSE) {
   info <- measure_info("trans")
   lc   <- logit_cells(reps, ycol)
   eff  <- logit_effects(lc)
@@ -1247,6 +1299,17 @@ run_logit_3way <- function(reps, ycol, subdir, title, ylab = LAB$trans, forced =
     save_fig(plot_sme_lines(em, info, ylab, "none"), subdir, "posthoc_sf", 8, FIG_WIDTH_CM / 2)
   }
 
+  mp_lines <- NULL
+  if (main_posthoc) {
+    pw_main <- bind_rows(lapply(c("sf", "int", "mean"), function(f) pairwise_main_logit(lc, f)))
+    save_table(fmt_main_posthoc(pw_main, eff), subdir, "posthoc_main_effects")
+    save_fig(plot_main_posthoc(lc, eff, pw_main, info, ylab), subdir, "posthoc_main_effects", H_1X3)
+    mp_lines <- c("    주효과 사후분석 (쌍별 대비, 승산비, 교정 = 요인별 " %>% paste0(P_ADJUST, ")"),
+                  sprintf("      %-12s %s vs %s: OR = %.3f, LR χ²(1) = %.2f, 교정 p %s", FACTOR_LAB[pw_main$factor],
+                          pw_main$level_a, pw_main$level_b, pw_main$OR, pw_main$chisq,
+                          ifelse(pw_main$p_adj < .001, "< .001", paste("=", fmt_p(pw_main$p_adj)))))
+  }
+
   r3 <- eff[eff$term == "sf:int:mean", ]
   pv <- function(p) ifelse(p < .001, "< .001", paste("=", fmt_p(p)))
   lines <- c(sprintf("[%s] N = %d, 삼원상호작용 LR χ²(%d) = %.2f, p %s", title, lc$N, r3$df, r3$chisq, pv(r3$p)),
@@ -1256,7 +1319,7 @@ run_logit_3way <- function(reps, ycol, subdir, title, ylab = LAB$trans, forced =
                      eff$chisq, pv(eff$p), eff$pR2),
              sprintf("    %-40s LR χ²(%d) = %9.2f, p %s | McFadden R² = %.4f, Cox–Snell R² = %.4f, Nagelkerke R² = %.4f",
                      "전체 모형(영모형 대비)", fitm$df, fitm$chisq, pv(fitm$p), fitm$mcfadden, fitm$coxsnell, fitm$nagelkerke),
-             "")
+             mp_lines, "")
   list(lc = lc, eff = eff, fit = fitm, fu = fu, summary = lines)
 }
 

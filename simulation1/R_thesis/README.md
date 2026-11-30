@@ -114,6 +114,7 @@ source("R_thesis/run_all.R", encoding = "UTF-8")
 | `simple_main_effects_3x3.png` | 삼원상호작용 유의 시: 조건별 추정값 ±95% CI, 패널마다 단순주효과 F(교정 후 유의 표시), 문자 = 쌍별 비교 |
 | `simple_interaction_sf_x_int_by_mean.png` 등 | 단순상호작용 그림 (패널의 F = 단순상호작용 검정) |
 | `simple_contrasts_int_by_mean.png`, `simple_contrasts_mean_by_int.png` | 단순대비 그림 (꺾은선): x = 대비하는 변인(경계모수 간격 / 문항 심각도), 행 = 채점함수 간격, 열 = 단순상호작용 패널 변인. 패널 하나 = 대비 묶음 하나라 점 위 문자(a, b, c)는 그 패널의 세 점끼리 비교 (같은 문자 = 교정 후 차이 없음). 열 제목 = 그 열의 단순상호작용 F(또는 χ²), 유의 표시는 위첨자 |
+| `posthoc_main_effects.png` (`nrm_sfrev_transposition_logit/` 만) | 채점함수 전치로 인한 전치 로지스틱: 세 주효과 사후분석 1×3 (채점함수 간격·경계모수 간격·문항 심각도), 로짓 주변평균 비율 ±95% CI, 문자 a·b·c = 요인 안 쌍별 비교(교정 후), 왼쪽 위 = 주효과 LR χ². 표 = `posthoc_main_effects.csv` (쌍별 승산비·LR χ², 요인마다 따로 교정) |
 | `simple_main_effects_by_*.png`, `posthoc_sf.png` | 이원상호작용만 / 주효과만 유의할 때 |
 | `difference_3x3.png` | 전치 비율 차이 NRM − GPCM: 0 위 = NRM 이 더 높음(짙은 회색), 아래 = GPCM 이 더 높음(흰색) |
 | `nrm_sf_reversal_3x3.png` | NRM 전치 비율 (짙은 회색 = 채점함수 전치 동반, 옅은 회색 = 없음), 막대 위 숫자 = 전치 중 채점함수 전치 비중 |

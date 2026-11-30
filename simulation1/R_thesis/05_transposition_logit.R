@@ -23,6 +23,8 @@
 #     simple_main_effects.csv, simple_interactions.csv, pairwise.csv, simple_main_effects_9cells.csv, pairwise_9cells.csv
 #     simple_main_effects_3x3.png (9개 조건, χ², 문자 a·b·c), simple_interaction_*.png 등
 #     descriptive_3x3.png — 조건별 비율 막대 (02번 GPCM 전치 기술 그림과 같은 형식)
+#   nrm_sfrev_transposition_logit/ 에만 추가: 세 주효과(채점함수 간격·경계모수 간격·문항 심각도) 사후분석
+#     posthoc_main_effects.csv (쌍별 승산비·LR χ², 요인별 교정), posthoc_main_effects.png (1×3, 문자 a·b·c)
 #   tables/gpcm_transposition_logit/anova_vs_logit.csv — 분산분석 F 와 로지스틱 χ² 유의성 비교
 #   tables/nrm_transposition_logit/ gee_wald.csv, model_fit.csv, simple_effects_model.csv, anova_vs_logit.csv
 #   figures/nrm_transposition_logit/simple_effects_*.png — 모형 차이 막대 (0 기준)
@@ -81,7 +83,8 @@ if (!file.exists(file.path(DATA_DIR, "nrm_item1.rds"))) {
     t3 <- "NRM 채점함수 전치로 인한 경계모수 전치 비율 — 로지스틱"
     y3 <- "채점함수 전치로 인한 전치 비율(%)"
   }
-  r3 <- tryCatch(run_logit_3way(d3, "y_sfrev", "nrm_sfrev_transposition_logit", t3, ylab = y3),
+  r3 <- tryCatch(run_logit_3way(d3, "y_sfrev", "nrm_sfrev_transposition_logit", t3, ylab = y3,
+                                main_posthoc = TRUE),   # 세 주효과 사후분석(쌍별 대비)도 진행
                  error = function(e) { message("  [오류] 채점함수 전치 분석: ", conditionMessage(e)); NULL })
   if (!is.null(r3)) summ <- c(summ, sprintf("(종속변인: %s)", ifelse(SFREV_DENOM == "transposed",
                                 "경계모수 전치 반복 중 채점함수 전치 동반 여부", "전체 반복 중 경계모수 전치 + 채점함수 전치 여부")),
