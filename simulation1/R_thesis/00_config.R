@@ -69,9 +69,9 @@ DPI          <- 600
 #       0 위로 가장 큰 값 > 0 아래로 가장 큰 값(절댓값) → 과대추정 경향 → over
 #       그 반대                                          → 과소추정 경향 → under
 #       짧은 쪽(0.5) 밖으로 나가는 조건이 있으면 (양쪽 모두 0.5 를 넘으면) → 대칭 sym
-#   고정 범위(숫자·"direction"·Y_OVERRIDE)에 반복 집합의 값·95% 신뢰구간이 다 담기지 않으면
-#     그 집합(예: NRM(극단값 제외) b1~b4 공통)만 자동 범위로 바꿈 → 그래프가 잘리지 않음
-#     (EXTREME_CUT 을 100 처럼 크게 하면 NRM(극단값 제외) 값이 GPCM 과 규모가 달라져 이렇게 됨)
+#   고정 범위(숫자·"direction"·Y_OVERRIDE)에 그 분석의 조건별 값·95% 신뢰구간이 다 담기지 않으면
+#     그 분석만 자동 범위로 바꿈 → 그래프가 잘리지 않음
+#     (예: EXTREME_CUT = 100 에서 NRM(극단값 제외) b4 RMSE 만 자동, b1~b3 은 0~3 그대로)
 #   실제 최솟값·최댓값, 고른 방향, 범위 밖 값 수: R_thesis/output/y_axis_report_*.txt
 Y_LIMITS <- list(
   A = list(bias = "direction", rmse = c(0, 3)),

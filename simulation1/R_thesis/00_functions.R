@@ -697,18 +697,18 @@ bias_direction <- function(v) {
   dir
 }
 DIR_LAB <- c(over = "과대추정 경향", under = "과소추정 경향", sym = "대칭", override = "개별 지정(Y_OVERRIDE, 여백 포함)",
-             fallback = "자동(고정 범위에 다 담기지 않아 이 집합 값으로 정함)")
-#   set   = 반복 집합 이름 — 고정 범위(Y_LIMITS·Y_OVERRIDE·방향 범위)에 그 집합의 값·신뢰구간이 다 담기지 않으면
-#           그 집합(b1~b4 공통)만 자동 범위로 바꿈 (예: EXTREME_CUT 을 크게 해서 NRM(극단값 제외) 값이 커진 경우)
-#   check = 그 그림의 값 + 신뢰구간 끝 (Y_OVERRIDE·방향 범위가 담는지 확인)
+             fallback = "자동(고정 범위에 다 담기지 않아 이 분석 값으로 정함)")
+#   check = 그 분석의 조건별 값 + 95% 신뢰구간 끝 — 고정 범위(Y_LIMITS·Y_OVERRIDE·방향 범위)에 다 담기지 않으면
+#           그 분석만 자동 범위로 바꿈 (예: EXTREME_CUT = 100 에서 NRM(극단값 제외) b4 RMSE 만 0~3 을 넘으면
+#           b4 그림만 자동, b1~b3 은 0~3 그대로)
+#   set   = 쓰지 않음 (예전 호출과 맞추려고 남겨 둠)
 y_axis <- function(measure, group, values = NULL, key = NULL, set = NULL, check = values) {
   if (is.null(group) || !measure %in% c("bias", "rmse") || !exists("Y_LIMITS")) return(NULL)
   fallback <- function() {
-    v <- if (!is.null(set)) set_values(set, measure) else check
-    a <- auto_axis(v, measure)
+    a <- auto_axis(check, measure)
     list(lim = a$lim, breaks = a$breaks, fixed = FALSE, group = group, dir = "fallback")
   }
-  set_ok <- function(lim) y_fits(lim, if (!is.null(set)) set_values(set, measure) else check)
+  set_ok <- function(lim) y_fits(lim, check)
   if (!is.null(key) && exists("Y_OVERRIDE") && !is.null(Y_OVERRIDE[[key]])) {   # 분석별 지정
     o <- Y_OVERRIDE[[key]]
     pad <- if (is.null(o$pad)) 0 else o$pad
