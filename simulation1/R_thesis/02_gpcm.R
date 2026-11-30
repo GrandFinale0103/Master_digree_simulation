@@ -32,9 +32,9 @@ results <- list()
 results[["trans"]] <- run_between_analysis(reps, "trans", NULL, "gpcm_transposition", "GPCM 전치 비율")
 for (pm in PARAMS) {
   results[[paste0("bias_", pm)]] <- run_between_analysis(reps, "bias", pm, paste0("gpcm_bias_", pm),
-                                                         paste0("GPCM Bias ", pm), ygroup = "A")
+                                                         paste0("GPCM Bias ", pm), ygroup = "A", yset = "gpcm")
   results[[paste0("rmse_", pm)]] <- run_between_analysis(reps, "rmse", pm, paste0("gpcm_rmse_", pm),
-                                                         paste0("GPCM RMSE ", pm), ygroup = "A")
+                                                         paste0("GPCM RMSE ", pm), ygroup = "A", yset = "gpcm")
 }
 
 overview <- bind_rows(lapply(results, `[[`, "overview")) %>%

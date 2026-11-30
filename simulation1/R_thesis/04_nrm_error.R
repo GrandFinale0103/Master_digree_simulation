@@ -129,7 +129,7 @@ for (set in names(SETS)) for (pm in PARAMS) for (ms in c("bias", "rmse")) {
   key <- sprintf("nrm_%s_%s_%s", set, ms, pm)
   results[[key]] <- tryCatch(
     run_between_analysis(r, ms, pm, key, sprintf("%s %s %s", SETS[[set]], ifelse(ms == "bias", "Bias", "RMSE"), pm),
-                         ygroup = SET_YGROUP[[set]]),
+                         ygroup = SET_YGROUP[[set]], yset = set),
     error = function(e) { message("  [오류] ", key, ": ", conditionMessage(e)); NULL })
 }
 results <- Filter(Negate(is.null), results)
@@ -148,7 +148,8 @@ for (pm in PARAMS) for (ms in c("bias", "rmse")) {
                  bind_rows(lapply(names(SETS), function(s)
                    describe_cells(set_reps(s, pm), ms, pm) %>% mutate(series = SETS[[s]])))) %>%
     mutate(series = factor(series, levels = SERIES))
-  yA <- y_axis(ms, "A", d$value[d$series %in% c(LAB$gpcm, LAB$set_excl_extreme)]); yB <- y_axis(ms, "B")
+  vA <- d$value[d$series %in% c(LAB$gpcm, LAB$set_excl_extreme)]
+  yA <- y_axis(ms, "A", vA, check = vA); yB <- y_axis(ms, "B")
   yU <- list(lim = range(c(yA$lim, yB$lim)), group = "A+B", fixed = yA$fixed && yB$fixed)
   stepU <- max(diff(yA$breaks[1:2]), diff(yB$breaks[1:2]))
   yU$breaks <- seq(floor(yU$lim[1] / stepU) * stepU, yU$lim[2], by = stepU)
@@ -157,6 +158,9 @@ for (pm in PARAMS) for (ms in c("bias", "rmse")) {
                  no_all = d %>% filter(series != LAB$set_all),
                  groupA = d %>% filter(series %in% c(LAB$gpcm, LAB$set_excl_extreme)))
     yax <- if (variant == "groupA") yA else yU   # groupA: GPCM·NRM(극단값 제외) 값으로 Bias 방향 결정
+    if (!y_fits(yax$lim, dd$value)) {             # 고정 범위에 다 담기지 않으면 이 그림 값으로 자동
+      a <- auto_axis(dd$value, ms); yax <- list(lim = a$lim, breaks = a$breaks, fixed = FALSE, group = yax$group, dir = "fallback")
+    }
     ycheck <- bind_rows(ycheck, y_check(sprintf("비교 그림 %s %s (%s)", ms, pm, variant), ms, yax, dd$value))
     pd <- position_dodge(width = 0.3)
     p <- ggplot(dd, aes(x = f_sf, y = value, group = series, colour = series, linetype = series, shape = series)) +

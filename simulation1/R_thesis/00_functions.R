@@ -650,21 +650,42 @@ nrm_set_reps <- function(nrm, set, param) {
 }
 Y_GROUP_SETS <- list(A = c("gpcm", "excl_extreme"), B = c("all", "excl_sfrev"))
 
-# 묶음의 모든 그림 값 (PARAMS 의 조건별 Bias 또는 RMSE)
+# 반복 집합 하나(gpcm / all / excl_extreme / excl_sfrev)의 모든 그림 값
+#   PARAMS 마다 조건별 Bias·RMSE + 조건별 95% 신뢰구간 끝 (오차막대도 잘리지 않게)
 .y_values_cache <- new.env()
-group_values <- function(group, measure) {
-  key <- paste(group, measure)
+set_values <- function(set, measure) {
+  key <- paste(set, measure, EXTREME_CUT, EXTREME_UNIT)
   if (!is.null(.y_values_cache[[key]])) return(.y_values_cache[[key]])
-  g <- prepare_reps(readRDS(file.path(DATA_DIR, "gpcm_item1.rds")))
-  nf <- file.path(DATA_DIR, "nrm_item1.rds")
-  n <- if (file.exists(nf)) nrm_flags(prepare_reps(readRDS(nf))) else NULL
-  v <- unlist(lapply(Y_GROUP_SETS[[group]], function(set) lapply(PARAMS, function(pm) {
-    r <- if (set == "gpcm") g else if (is.null(n)) NULL else nrm_set_reps(n, set, pm)
-    if (is.null(r) || !nrow(r)) NULL else describe_cells(r, measure, pm)$value
-  })))
+  if (set == "gpcm") r0 <- prepare_reps(readRDS(file.path(DATA_DIR, "gpcm_item1.rds")))
+  else {
+    nf <- file.path(DATA_DIR, "nrm_item1.rds")
+    if (!file.exists(nf)) return(NULL)
+    r0 <- nrm_flags(prepare_reps(readRDS(nf)))
+  }
+  info <- measure_info(measure)
+  v <- unlist(lapply(PARAMS, function(pm) {
+    r <- if (set == "gpcm") r0 else nrm_set_reps(r0, set, pm)
+    if (!nrow(r)) return(NULL)
+    ci <- tryCatch({ em <- emm_df(anova_fit(r, measure_dv(measure, pm)), c("sf", "int", "mean"))
+                     info$tr(c(em$lo, em$hi)) }, error = function(e) NULL)
+    c(describe_cells(r, measure, pm)$value, ci)
+  }))
   .y_values_cache[[key]] <- v
   v
 }
+group_values <- function(group, measure) unlist(lapply(Y_GROUP_SETS[[group]], set_values, measure = measure))
+
+# 값 전체(+0)를 담는 범위: 위로 12% 여유(패널 왼쪽 위 F·χ² 표기 자리), 보기 좋은 눈금 간격으로 반올림
+auto_axis <- function(v, measure) {
+  v <- c(v[is.finite(v)], 0)
+  w <- diff(range(v)); if (w == 0) w <- 1
+  lo <- min(v) - ifelse(min(v) < 0, 0.05 * w, 0); hi <- max(v) + 0.12 * w
+  step <- diff(pretty(c(lo, hi), n = 7))[1]
+  lim <- c(floor(lo / step) * step, ceiling(hi / step) * step)
+  if (measure == "rmse") lim[1] <- 0
+  list(lim = lim, breaks = seq(lim[1], lim[2], by = step))
+}
+y_fits <- function(lim, v) { v <- v[is.finite(v)]; !length(v) || all(v >= lim[1] - 1e-9 & v <= lim[2] + 1e-9) }
 
 # y축 범위와 눈금: list(lim, breaks, fixed)
 #   values = 그 그림(분석)의 조건별 값 — Bias 범위를 "direction" 으로 정할 때 사용
@@ -675,15 +696,28 @@ bias_direction <- function(v) {
   if (any(v < dl[[dir]][1] | v > dl[[dir]][2])) dir <- "sym"
   dir
 }
-DIR_LAB <- c(over = "과대추정 경향", under = "과소추정 경향", sym = "대칭", override = "개별 지정(Y_OVERRIDE, 여백 포함)")
-y_axis <- function(measure, group, values = NULL, key = NULL) {
+DIR_LAB <- c(over = "과대추정 경향", under = "과소추정 경향", sym = "대칭", override = "개별 지정(Y_OVERRIDE, 여백 포함)",
+             fallback = "자동(고정 범위에 다 담기지 않아 이 집합 값으로 정함)")
+#   set   = 반복 집합 이름 — 고정 범위(Y_LIMITS·Y_OVERRIDE·방향 범위)에 그 집합의 값·신뢰구간이 다 담기지 않으면
+#           그 집합(b1~b4 공통)만 자동 범위로 바꿈 (예: EXTREME_CUT 을 크게 해서 NRM(극단값 제외) 값이 커진 경우)
+#   check = 그 그림의 값 + 신뢰구간 끝 (Y_OVERRIDE·방향 범위가 담는지 확인)
+y_axis <- function(measure, group, values = NULL, key = NULL, set = NULL, check = values) {
   if (is.null(group) || !measure %in% c("bias", "rmse") || !exists("Y_LIMITS")) return(NULL)
+  fallback <- function() {
+    v <- if (!is.null(set)) set_values(set, measure) else check
+    a <- auto_axis(v, measure)
+    list(lim = a$lim, breaks = a$breaks, fixed = FALSE, group = group, dir = "fallback")
+  }
+  set_ok <- function(lim) y_fits(lim, if (!is.null(set)) set_values(set, measure) else check)
   if (!is.null(key) && exists("Y_OVERRIDE") && !is.null(Y_OVERRIDE[[key]])) {   # 분석별 지정
     o <- Y_OVERRIDE[[key]]
     pad <- if (is.null(o$pad)) 0 else o$pad
     step <- if (is.null(o$step)) diff(pretty(o$lim, n = 5))[1] else o$step
-    return(list(lim = o$lim + c(-1, 1) * pad * diff(o$lim), breaks = seq(o$lim[1], o$lim[2], by = step),
-                fixed = TRUE, group = group, dir = "override"))
+    lim_o <- o$lim + c(-1, 1) * pad * diff(o$lim)
+    if (y_fits(lim_o, check))
+      return(list(lim = lim_o, breaks = seq(o$lim[1], o$lim[2], by = step),
+                  fixed = TRUE, group = group, dir = "override"))
+    message(sprintf("  [y축] %s: Y_OVERRIDE 범위에 값이 다 담기지 않아 무시", key))
   }
   lim  <- Y_LIMITS[[group]][[measure]]
   step <- if (exists("Y_BREAK_STEP")) Y_BREAK_STEP[[group]][[measure]] else NULL
@@ -691,14 +725,14 @@ y_axis <- function(measure, group, values = NULL, key = NULL) {
   if (is.character(lim) && lim == "direction") {
     dir <- bias_direction(if (is.null(values)) group_values(group, measure) else values)
     lim <- BIAS_DIR_LIMITS[[dir]]
-  }
+    if (!y_fits(lim, check)) { dir <- "sym"; lim <- BIAS_DIR_LIMITS[["sym"]] }
+    if (!y_fits(lim, check)) return(fallback())
+  } else if (!is.null(lim) && !set_ok(lim)) return(fallback())
   fixed <- !is.null(lim)
-  if (!fixed) {                                   # 자동: 묶음 값 전체 + 0, 보기 좋은 간격으로 반올림
-    v <- c(group_values(group, measure), 0)
-    v <- v[is.finite(v)]
-    if (is.null(step)) step <- diff(pretty(range(v), n = 5))[1]
-    lim <- c(floor(min(v) / step) * step, ceiling(max(v) / step) * step)
-    if (measure == "rmse") lim[1] <- 0
+  if (!fixed) {                                   # 자동: 묶음 값·신뢰구간 전체 + 0
+    a <- auto_axis(group_values(group, measure), measure)
+    lim <- a$lim
+    if (is.null(step)) step <- diff(a$breaks[1:2])
   }
   if (is.null(step)) step <- diff(pretty(lim, n = 5))[1]
   list(lim = lim, breaks = seq(lim[1], lim[2], by = step), fixed = fixed, group = group, dir = dir)
@@ -735,7 +769,7 @@ write_y_report <- function(yr, name) {
 # 3원 분산분석 결과 전체(표·그림·요약) — 한 종속변인
 #   reps: 반복 자료, measure: "trans"/"bias"/"rmse", param: 경계모수, subdir: 저장 폴더 이름, title: 요약용 이름
 #   ygroup: Bias·RMSE y축 묶음 ("A" / "B", NULL = 그림마다 자동)
-run_between_analysis <- function(reps, measure, param, subdir, title, ygroup = NULL) {
+run_between_analysis <- function(reps, measure, param, subdir, title, ygroup = NULL, yset = NULL) {
   info <- measure_info(measure)
   dv   <- measure_dv(measure, param)
   ylab <- if (measure == "bias" || measure == "rmse") paste0(info$lab, " (", param, ")") else info$lab
@@ -762,7 +796,9 @@ run_between_analysis <- function(reps, measure, param, subdir, title, ygroup = N
   }
 
   # 기술 그림 (3×3)
-  yax <- y_axis(measure, ygroup, desc$value, key = subdir)
+  em_all <- emm_df(fit, c("sf", "int", "mean"))
+  yax <- y_axis(measure, ygroup, desc$value, key = subdir, set = yset,
+                check = c(desc$value, info$tr(c(em_all$lo, em_all$hi))))
   dplot <- desc %>% mutate(y = value)
   yr <- if (is.null(yax)) pad_range(dplot$y, include0 = info$zero) else yax$lim
   p_desc <- if (measure == "trans") {
@@ -774,7 +810,6 @@ run_between_analysis <- function(reps, measure, param, subdir, title, ygroup = N
       facet_3x3() + labs(x = LAB$sf, y = ylab) + theme_thesis() + y_scale(yax)
   }
   save_fig(p_desc, subdir, "descriptive_3x3", H_3X3)
-  em_all <- emm_df(fit, c("sf", "int", "mean"))
   ycheck <- y_check(title, measure, yax, desc$value, info$tr(c(em_all$lo, em_all$hi)))
 
   # 후속분석 그림
