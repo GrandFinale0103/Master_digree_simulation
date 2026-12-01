@@ -513,6 +513,17 @@ plot_sme_lines <- function(em, info, ylab, panel = c("3x3", "1x3", "none"), face
   panel <- match.arg(panel)
   em <- em %>% mutate(y = info$tr(est), ylo = info$tr(lo), yhi = info$tr(hi)) %>% to_factor_cols()
   yr <- if (is.null(yax)) pad_range(c(em$ylo, em$yhi), include0 = info$zero, top = 0.3) else yax$lim
+  if (panel == "3x3" && identical(info$lab, LAB$trans)) {
+    # 전치 비율 9개 조건 단순주효과: 기술 그림을 대신하므로 막대(기술 그림과 같은 모양), y축 눈금 항상 0~100
+    #   100 위 여백(눈금 없음)은 패널 왼쪽 위 F·χ² 표기와 문자 a·b·c 자리
+    p <- ggplot(em, aes(x = f_sf, y = y)) +
+      geom_col(width = 0.6, fill = "grey65", colour = "black", linewidth = 0.3) +
+      geom_errorbar(aes(ymin = ylo, ymax = yhi), width = 0.15, linewidth = 0.5) +
+      geom_text(aes(y = yhi, label = letter), vjust = -0.5, size = (FONT_PT - 1) / PT, family = FONT_FAMILY) +
+      scale_y_continuous(breaks = seq(0, 100, 25)) +
+      coord_cartesian(ylim = c(0, 118), expand = FALSE) +
+      labs(x = LAB$sf, y = ylab) + theme_thesis() + facet_3x3()
+  } else {
   p <- ggplot(em, aes(x = f_sf, y = y, group = 1)) +
     { if (info$zero) geom_hline(yintercept = 0, colour = "grey55", linewidth = 0.4) } +
     geom_errorbar(aes(ymin = ylo, ymax = yhi), width = 0.15, linewidth = 0.5) +
@@ -521,6 +532,7 @@ plot_sme_lines <- function(em, info, ylab, panel = c("3x3", "1x3", "none"), face
     coord_cartesian(ylim = yr) +
     labs(x = LAB$sf, y = ylab) + theme_thesis() + pct_breaks(info) + y_scale(yax)
   if (panel == "3x3") p <- p + facet_3x3()
+  }
   if (panel == "1x3") p <- p + facet_grid(cols = vars(.data[[FACTOR_COL[[facet_var]]]]),
                                           labeller = labeller(.cols = function(x) paste0(FACTOR_LAB[[facet_var]], " = ", x)))
   if (!is.null(annot)) {
