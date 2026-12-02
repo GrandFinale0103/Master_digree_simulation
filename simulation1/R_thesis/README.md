@@ -140,7 +140,7 @@ source("R_thesis/run_all.R", encoding = "UTF-8")
 |---|---|
 | `fig1_gpcm_ccc.png` | GPCM 범주반응곡선 (범주 0~3, 변별도 `F1_A` = 1, 경계모수 −1.2, 1.0, 2.4). 세로 파선 = 경계모수, 점 = 이웃 범주 곡선이 만나는 곳 |
 | `fig2_nrm_ccc_example.png` | NRM 범주반응곡선 예시 (Thissen, 1993 폭식 문항, 선택지 A~E) |
-| `fig3_gpcm_bias_mechanism.png` | 채점함수 간격의 불일치에 따른 GPCM 경계모수 추정 편향 기제 ((a) 과소추정, (b) 과대추정, 아래 = θ 분포) |
+| `fig3_bias_mechanism.png` | 채점함수 간격의 불일치에 따른 GPCM 경계모수 추정 편향 기제 ((a) 과소추정, (b) 과대추정, 아래 = θ 분포) |
 | `fig4_sf_error_vs_b_error.png` | 채점함수 간격의 추정오차와 경계모수 추정오차의 관계 (경계모수 2, 변별도 1, 절편 오차 없음: 오차 = −b·e / (Δs + e)) |
 | `fig5_sf_reversal_b.png` | 채점함수 전치(추정 간격 < 0)에 따른 경계모수 복원값 (실제 간격 0.33, 경계모수 2) |
 
