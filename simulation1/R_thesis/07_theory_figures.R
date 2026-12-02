@@ -1,0 +1,194 @@
+# =============================================================================
+# 07_theory_figures.R  (simulation1/R_thesis)
+# 이론 설명용 그림 5개 — 시뮬레이션 자료 없이 식으로 그림 (다른 그림과 같은 규칙: 폭 16 cm, 12pt,
+# 한국어 라벨, 흑백 구분 = 명도·선 모양·점 모양)
+#
+#   fig1_gpcm_ccc.png          GPCM 범주특성곡선 (범주 4개, 경계모수 = 인접 범주 곡선이 만나는 θ)
+#   fig2_nrm_ccc_example.png   NRM 범주특성곡선 예시 (Thissen, 1993 의 폭식증 문항)
+#   fig3_bias_mechanism.png    채점함수 간격 불일치에 따른 GPCM 경계모수 추정 편향 기제 (2패널)
+#   fig4_sf_error_vs_b_error.png  채점함수 간격의 추정오차와 경계모수 추정오차의 관계
+#   fig5_sf_reversal_b.png     채점함수 전치에 따른 경계모수 복원값의 변화
+#
+# 출력: R_thesis/output/figures/theory/
+# 각 그림의 가정값은 아래 "설정" 에서 바꿀 수 있음
+# =============================================================================
+
+source("R_thesis/00_functions.R", encoding = "UTF-8")
+message("[07] 이론 설명용 그림")
+SUB <- "theory"
+
+# ── 설정 ────────────────────────────────────────────────────────────────────
+# 그림 1: GPCM (범주 k = 0, 1, 2, 3)
+F1_A <- 1.0                        # 기울기(변별도)
+F1_B <- c(-1.2, 1.0, 2.4)          # 경계모수 b1, b2, b3
+F1_THETA <- c(-4, 5)
+
+# 그림 2: NRM 예시 (Thissen, 1993) — P_k(θ) = exp(α_k θ + c_k) / Σ_h exp(α_h θ + c_h)
+F2_ALPHA <- c(A = -0.39, B = -0.39, C = 0.24, D = -0.39, E = 0.93)
+F2_C     <- c(A = 2.02,  B = -1.49, C = -0.26, D = 0.57,  E = -0.83)
+F2_LAB   <- c(A = "(A) 집에서 혼자", B = "(B) 집에서 다른 사람들과 함께", C = "(C) 일반 음식점에서",
+              D = "(D) 친구 집에서", E = "(E) 상관없음")
+F2_THETA <- c(-3, 3)
+
+# 그림 3: 인접범주 조건부 응답확률 = logistic(기울기 × (θ − b)) — 이론 설명용으로 가정한 값
+F3 <- list(
+  a = list(title = "(a) 범주 4와 5\n경계모수 4의 과소추정",
+           true_slope = 0.33, gpcm_slope = 1.0, b = 2.5, b_shift = 1.3),
+  b = list(title = "(b) 범주 3과 4\n경계모수 3의 과대추정",
+           true_slope = 1.6,  gpcm_slope = 0.85, b = 1.5, b_shift = 2.0))
+F3_THETA <- c(-3, 6)
+
+# 그림 4·5: 실제 경계모수, 공통 변별도
+#   인접범주 로짓 = a Δs θ + Δc,  b = −Δc / (a Δs)  → 절편 오차가 없으면 b̂ = b Δs / Δŝ
+F45_B <- 2
+F4_SF <- c(1, 0.66, 0.33)          # 실제 채점함수 간격
+F4_E  <- c(-0.3, 0.3)              # 채점함수 간격의 추정오차 범위
+F4_YLIM <- c(-2, 10)
+F5_SF <- 0.33                      # 실제 채점함수 간격
+F5_REV <- -0.05                    # 표시할 전치 예 (추정된 채점함수 간격)
+F5_X <- c(-0.65, 0.65); F5_YLIM <- c(-15, 15)
+
+H_SINGLE <- 10.5                   # 그림 1·2·4·5 높이 (cm)
+grid <- function(r, n = 801) seq(r[1], r[2], length.out = n)
+
+# ── 그림 1: GPCM 범주특성곡선 ───────────────────────────────────────────────
+gpcm_prob <- function(theta, a, b) {
+  z <- matrix(sapply(0:length(b), function(k) if (k == 0) 0 * theta else a * k * theta - a * sum(b[seq_len(k)])),
+              nrow = length(theta))
+  e <- exp(z - apply(z, 1, max)); e / rowSums(e)
+}
+th <- grid(F1_THETA)
+P1 <- gpcm_prob(th, F1_A, F1_B)
+cat_lab1 <- paste("범주", 0:length(F1_B))
+d1 <- data.frame(theta = rep(th, ncol(P1)), p = as.vector(P1),
+                 cat = factor(rep(cat_lab1, each = length(th)), levels = cat_lab1))
+cross1 <- data.frame(b = F1_B, p = sapply(seq_along(F1_B), function(k) gpcm_prob(F1_B[k], F1_A, F1_B)[1, k]),
+                     lab = sprintf("b[%d] == '%s'", seq_along(F1_B),
+                                   sub("-", "\u2212", formatC(F1_B, format = "f", digits = 1))))
+p1 <- ggplot(d1, aes(theta, p, colour = cat, linetype = cat)) +
+  geom_vline(data = cross1, aes(xintercept = b), colour = "grey50", linetype = "dashed", linewidth = 0.4) +
+  geom_line(linewidth = 0.9) +
+  geom_point(data = cross1, aes(b, p), inherit.aes = FALSE, size = 2.2) +
+  geom_label(data = cross1, aes(x = b, y = 1.06, label = lab), inherit.aes = FALSE, parse = TRUE,
+             size = (FONT_PT - 1) / PT, family = FONT_FAMILY, label.size = 0, fill = "white",
+             label.padding = unit(1.5, "pt")) +
+  scale_colour_manual(values = setNames(SERIES_STYLE$colour, cat_lab1), name = NULL) +
+  scale_linetype_manual(values = setNames(SERIES_STYLE$linetype, cat_lab1), name = NULL) +
+  scale_y_continuous(breaks = seq(0, 1, 0.25)) + scale_x_continuous(breaks = seq(F1_THETA[1], F1_THETA[2], 1)) +
+  coord_cartesian(ylim = c(0, 1.1), xlim = F1_THETA, expand = FALSE) +
+  labs(x = "θ", y = "응답 확률") + theme_thesis() +
+  theme(panel.grid.major.x = element_blank(), plot.margin = margin(4, 12, 4, 4))
+save_fig(p1, SUB, "fig1_gpcm_ccc", H_SINGLE)
+
+# ── 그림 2: NRM 범주특성곡선 예시 ───────────────────────────────────────────
+th <- grid(F2_THETA)
+z2 <- outer(th, F2_ALPHA) + matrix(F2_C, length(th), length(F2_C), byrow = TRUE)
+P2 <- exp(z2 - apply(z2, 1, max)); P2 <- P2 / rowSums(P2)
+lev2 <- unname(F2_LAB)
+d2 <- data.frame(theta = rep(th, ncol(P2)), p = as.vector(P2),
+                 cat = factor(rep(lev2, each = length(th)), levels = lev2))
+st2 <- data.frame(colour = c("black", "grey40", "grey62", "black", "grey40"),
+                  linetype = c("solid", "dashed", "dotted", "dotdash", "longdash"))
+# 곡선 옆 글자(A~E) 위치: θ, 곡선에서 위로 띄울 거리, 가로 정렬 (모수를 바꾸면 여기도 맞춰 조정)
+F2_TAG <- data.frame(lab = c("A", "B", "C", "D", "E"), theta = c(-2.5, 1.2, 2.4, -2.5, 2.55),
+                     dy = c(0.04, 0.03, 0.035, 0.04, 0), hjust = c(0.5, 0.5, 0.5, 0.5, 1.6))
+lab2 <- F2_TAG %>% mutate(p = sapply(seq_len(n()), function(i)
+  approx(th, P2[, match(lab[i], names(F2_LAB))], theta[i])$y) + dy)
+p2 <- ggplot(d2, aes(theta, p, colour = cat, linetype = cat)) +
+  geom_line(linewidth = 0.9) +
+  geom_text(data = lab2, aes(theta, p, label = lab, hjust = hjust), inherit.aes = FALSE, vjust = 0,
+            size = FONT_PT / PT, family = FONT_FAMILY) +
+  scale_colour_manual(values = setNames(st2$colour, lev2), name = NULL) +
+  scale_linetype_manual(values = setNames(st2$linetype, lev2), name = NULL) +
+  scale_y_continuous(breaks = seq(0, 1, 0.2)) +
+  coord_cartesian(ylim = c(0, 1), xlim = F2_THETA, expand = FALSE) +
+  labs(x = "θ", y = "응답 확률") + theme_thesis() + theme(plot.margin = margin(4, 12, 4, 4)) +
+  guides(colour = guide_legend(ncol = 2), linetype = guide_legend(ncol = 2))
+save_fig(p2, SUB, "fig2_nrm_ccc_example", H_SINGLE + 2)
+
+# ── 그림 3: 채점함수 간격 불일치에 따른 GPCM 경계모수 추정 편향 기제 ────────
+F3_SERIES <- c("실제 모형", "GPCM", "경계모수 이동 후")
+th <- grid(F3_THETA)
+DENS_TOP <- -0.06; DENS_H <- 0.22          # 사람모수 분포를 그릴 자리 (0 아래)
+d3 <- bind_rows(lapply(F3, function(f) bind_rows(
+  data.frame(theta = th, p = plogis(f$true_slope * (th - f$b)), series = F3_SERIES[1]),
+  data.frame(theta = th, p = plogis(f$gpcm_slope * (th - f$b)), series = F3_SERIES[2]),
+  data.frame(theta = th, p = plogis(f$gpcm_slope * (th - f$b_shift)), series = F3_SERIES[3])) %>%
+  mutate(panel = f$title))) %>%
+  mutate(series = factor(series, levels = F3_SERIES), panel = factor(panel, levels = sapply(F3, `[[`, "title")))
+info3 <- bind_rows(lapply(F3, function(f) data.frame(panel = f$title, b = f$b, b_shift = f$b_shift))) %>%
+  mutate(panel = factor(panel, levels = levels(d3$panel)))
+dens3 <- bind_rows(lapply(F3, function(f) data.frame(panel = f$title, theta = th,
+                                                     ymin = DENS_TOP - DENS_H,
+                                                     ymax = DENS_TOP - DENS_H + DENS_H * dnorm(th) / dnorm(0)))) %>%
+  mutate(panel = factor(panel, levels = levels(d3$panel)))
+p3 <- ggplot(d3, aes(theta, p)) +
+  geom_ribbon(data = dens3, aes(x = theta, ymin = ymin, ymax = ymax), inherit.aes = FALSE, fill = "grey82") +
+  geom_hline(yintercept = 0, colour = "grey40", linewidth = 0.3) +
+  geom_vline(data = info3, aes(xintercept = b), colour = "grey50", linetype = "dashed", linewidth = 0.4) +
+  geom_line(aes(colour = series, linetype = series, linewidth = series)) +
+  geom_segment(data = info3, aes(x = b, xend = b_shift, y = 0.5, yend = 0.5), inherit.aes = FALSE,
+               arrow = arrow(length = unit(2.2, "mm"), type = "closed"), linewidth = 0.6) +
+  scale_colour_manual(values = setNames(c("black", "grey45", "black"), F3_SERIES), name = NULL) +
+  scale_linetype_manual(values = setNames(c("solid", "dashed", "dotted"), F3_SERIES), name = NULL) +
+  scale_linewidth_manual(values = setNames(c(1.0, 0.9, 1.0), F3_SERIES), name = NULL) +
+  scale_y_continuous(breaks = seq(0, 1, 0.25)) + scale_x_continuous(breaks = seq(-3, 6, 3)) +
+  coord_cartesian(ylim = c(DENS_TOP - DENS_H, 1.02), xlim = F3_THETA, expand = FALSE) +
+  facet_wrap(~ panel, nrow = 1) +
+  labs(x = "θ", y = "조건부 응답확률") + theme_thesis() +
+  theme(panel.grid.major.x = element_blank(), panel.spacing = unit(5, "mm"),
+        strip.text = element_text(size = FONT_PT, lineheight = 1.1))
+save_fig(p3, SUB, "fig3_bias_mechanism", 11)
+
+# ── 그림 4: 채점함수 간격의 추정오차와 경계모수 추정오차 ────────────────────
+#   b̂ − b = b Δs / (Δs + e) − b = −b e / (Δs + e)
+e <- grid(F4_E, 2001)
+lev4 <- c("1", "0.66", "0.33")   # 범례 제목 = 채점함수 간격
+d4 <- bind_rows(lapply(seq_along(F4_SF), function(i)
+  data.frame(e = e, err = -F45_B * e / (F4_SF[i] + e), series = lev4[i]))) %>%
+  mutate(series = factor(series, levels = lev4))
+p4 <- ggplot(d4, aes(e, err, colour = series, linetype = series)) +
+  geom_hline(yintercept = 0, colour = "grey40", linewidth = 0.4) +
+  geom_vline(xintercept = 0, colour = "grey50", linetype = "dashed", linewidth = 0.4) +
+  geom_line(linewidth = 0.9) +
+  scale_colour_manual(values = setNames(c("grey62", "grey40", "black"), lev4), name = LAB$sf) +
+  scale_linetype_manual(values = setNames(c("solid", "dashed", "dotdash"), lev4), name = LAB$sf) +
+  scale_x_continuous(breaks = seq(-0.3, 0.3, 0.1), labels = function(x) sprintf("%.1f", x)) +
+  scale_y_continuous(breaks = seq(F4_YLIM[1], F4_YLIM[2], 2)) +
+  coord_cartesian(xlim = F4_E, ylim = F4_YLIM, expand = FALSE) +
+  labs(x = "채점함수 간격의 추정오차", y = "경계모수의 추정오차") + theme_thesis() +
+  theme(plot.margin = margin(8, 16, 4, 4))
+save_fig(p4, SUB, "fig4_sf_error_vs_b_error", H_SINGLE)
+
+# ── 그림 5: 채점함수 전치에 따른 경계모수 복원값 ───────────────────────────
+#   b̂ = b Δs / Δŝ  (Δŝ < 0 이면 채점함수 전치)
+REG <- c(rev = "채점함수 전치", keep = "채점함수 순서 유지")
+x5 <- grid(F5_X, 4001); x5 <- x5[abs(x5) > 1e-3]
+d5 <- data.frame(x = x5, b = F45_B * F5_SF / x5) %>%
+  mutate(region = factor(ifelse(x < 0, REG[["rev"]], REG[["keep"]]), levels = REG))
+pts5 <- data.frame(x = c(F5_SF, F5_REV), b = F45_B * F5_SF / c(F5_SF, F5_REV),
+                   region = factor(c(REG[["keep"]], REG[["rev"]]), levels = REG)) %>%
+  mutate(lab = c(sprintf("진모수 = %g", F45_B), formatC(b[2], format = "f", digits = 1)),
+         hjust = c(-0.15, 1.2), vjust = c(-0.6, 0.4))
+p5 <- ggplot(d5, aes(x, b)) +
+  annotate("rect", xmin = -Inf, xmax = 0, ymin = -Inf, ymax = Inf, fill = "grey92") +
+  geom_hline(yintercept = 0, colour = "grey40", linewidth = 0.4) +
+  geom_vline(xintercept = 0, colour = "grey30", linetype = "dashed", linewidth = 0.4) +
+  geom_line(aes(linetype = region), linewidth = 0.9) +
+  geom_point(data = pts5, aes(shape = region), size = 2.8, fill = "white", stroke = 0.9) +
+  geom_text(data = pts5, aes(label = sub("-", "−", lab), hjust = hjust, vjust = vjust),
+            size = FONT_PT / PT, family = FONT_FAMILY) +
+  annotate("text", x = F5_X[1] / 2, y = F5_YLIM[2], label = REG[["rev"]], vjust = 1.5,
+           size = FONT_PT / PT, family = FONT_FAMILY) +
+  annotate("text", x = F5_X[2] / 2, y = F5_YLIM[2], label = REG[["keep"]], vjust = 1.5,
+           size = FONT_PT / PT, family = FONT_FAMILY) +
+  scale_linetype_manual(values = setNames(c("dashed", "solid"), REG), guide = "none") +
+  scale_shape_manual(values = setNames(c(24, 16), REG), guide = "none") +
+  scale_x_continuous(breaks = seq(-0.6, 0.6, 0.2), labels = function(x) sprintf("%.1f", x)) +
+  scale_y_continuous(breaks = seq(F5_YLIM[1], F5_YLIM[2], 5)) +
+  coord_cartesian(xlim = F5_X, ylim = F5_YLIM, expand = FALSE) +
+  labs(x = "추정된 채점함수 간격", y = "복원된 경계모수") + theme_thesis() +
+  theme(plot.margin = margin(8, 12, 4, 4))
+save_fig(p5, SUB, "fig5_sf_reversal_b", H_SINGLE)
+
+message(sprintf("  그림 5개 → %s/%s/", FIG_DIR, SUB))
