@@ -29,7 +29,8 @@ F0_HEIGHT <- 10.5                  # 그림 높이 (cm). 폭은 16 cm 를 두 �
 
 # 그림 1b: 변별도만 다르고 경계모수는 그림 1 과 같음
 F1B_A <- c(0.5, 2.0)               # 비교할 변별도 두 값 ((a) 왼쪽, (b) 오른쪽)
-F1B_HEIGHT <- 9.5
+F1B_SHOW_B <- FALSE               # TRUE 면 경계모수 값(b1 = −1.2 …)을 패널 위에 적음
+F1B_HEIGHT <- 9
 
 # 그림 1: GPCM (범주 k = 0, 1, 2, 3)
 F1_A <- 1.0                        # 기울기(변별도)
@@ -95,7 +96,7 @@ save_fig(p1, SUB, "fig1_gpcm_ccc", H_SINGLE)
 
 # ── 그림 0: 2PL 과 GPCM — 인접 범주 곡선이 만나는 θ 가 심각도 모수 / 경계모수 ─────
 #   2PL 은 범주가 2개인 GPCM 과 같으므로 gpcm_prob 를 그대로 씀
-ccc_panel <- function(a, b, cat_lab, title, sym, legend_ncol) {
+ccc_panel <- function(a, b, cat_lab, title, sym, legend_ncol, show_b = TRUE) {
   P <- gpcm_prob(th, a, b)
   d <- data.frame(theta = rep(th, ncol(P)), p = as.vector(P),
                   cat = factor(rep(cat_lab, each = length(th)), levels = cat_lab))
@@ -108,13 +109,13 @@ ccc_panel <- function(a, b, cat_lab, title, sym, legend_ncol) {
     geom_vline(data = cr, aes(xintercept = b), colour = "grey50", linetype = "dashed", linewidth = 0.4) +
     geom_line(linewidth = 0.9) +
     geom_point(data = cr, aes(b, p), inherit.aes = FALSE, size = 2.2) +
-    geom_label(data = cr, aes(x = b, y = y, label = lab), inherit.aes = FALSE, parse = TRUE,
-               size = (FONT_PT - 1) / PT, family = FONT_FAMILY, label.size = 0, fill = "white",
-               label.padding = unit(1.5, "pt")) +
+    (if (show_b) geom_label(data = cr, aes(x = b, y = y, label = lab), inherit.aes = FALSE, parse = TRUE,
+                            size = (FONT_PT - 1) / PT, family = FONT_FAMILY, label.size = 0, fill = "white",
+                            label.padding = unit(1.5, "pt"))) +
     scale_colour_manual(values = setNames(SERIES_STYLE$colour[seq_along(cat_lab)], cat_lab), name = NULL) +
     scale_linetype_manual(values = setNames(SERIES_STYLE$linetype[seq_along(cat_lab)], cat_lab), name = NULL) +
     scale_y_continuous(breaks = seq(0, 1, 0.25)) + scale_x_continuous(breaks = seq(-4, 4, 2)) +
-    coord_cartesian(ylim = c(0, 1.25), xlim = F1_THETA, expand = FALSE) +
+    coord_cartesian(ylim = c(0, if (show_b) 1.25 else 1.05), xlim = F1_THETA, expand = FALSE) +
     labs(title = title, x = "θ", y = "응답 확률") + theme_thesis() +
     theme(panel.grid.major.x = element_blank(), plot.margin = margin(4, 8, 4, 4),
           plot.title = element_text(size = FONT_PT, hjust = 0, margin = margin(0, 0, 4, 0))) +
@@ -129,7 +130,7 @@ save_fig(p0, SUB, "fig0_2pl_gpcm_ccc", F0_HEIGHT)
 #   범주가 같으므로 범례 하나를 아래에 둠
 p1b <- patchwork::wrap_plots(lapply(seq_along(F1B_A), function(i)
   ccc_panel(F1B_A[i], F1_B, cat_lab1, sprintf("(%s) 변별도 a = %s", letters[i], format(F1B_A[i], nsmall = 1)),
-            "b", 4)), nrow = 1, guides = "collect") & theme(legend.position = "bottom")
+            "b", 4, show_b = F1B_SHOW_B)), nrow = 1, guides = "collect") & theme(legend.position = "bottom")
 save_fig(p1b, SUB, "fig1b_gpcm_discrimination", F1B_HEIGHT)
 
 # ── 그림 2: NRM 범주특성곡선 예시 ───────────────────────────────────────────
