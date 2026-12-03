@@ -140,6 +140,7 @@ source("R_thesis/run_all.R", encoding = "UTF-8")
 |---|---|
 | `fig0_2pl_gpcm_ccc.png` | (a) 2-모수 로지스틱 모형(변별도 `F0_A` = 1, 심각도 모수 `F0_B` = 0.5)과 (b) GPCM(그림 1 과 같은 모수)의 범주별 응답확률을 좌우로 나란히 (높이 `F0_HEIGHT` = 10.5 cm). 두 범주 곡선이 만나는 θ(점, 세로 파선) = 심각도 모수 / 경계모수 |
 | `fig1b_gpcm_discrimination.png` | 변별도에 따른 GPCM 범주특성곡선의 퍼짐: (a) 변별도 0.5, (b) 변별도 2.0 (`F1B_A`), 경계모수는 그림 1 과 같음(값은 적지 않음, `F1B_SHOW_B = TRUE` 면 적음), 범례 하나 |
+| `fig1c_gpcm_reversed_b.png` | 경계모수 순서가 뒤바뀐 문항 (변별도 1, b = −1.2, 2.4, 1.0, `F1C_*`): 범주 3 은 어느 θ 에서도 응답 확률이 가장 높지 않음. 범주 번호는 1~4 (`F1C_CAT_FIRST`) |
 | `fig1_gpcm_ccc.png` | GPCM 범주반응곡선 (범주 0~3, 변별도 `F1_A` = 1, 경계모수 −1.2, 1.0, 2.4). 세로 파선 = 경계모수, 점 = 이웃 범주 곡선이 만나는 곳 |
 | `fig2_nrm_ccc_example.png` | NRM 범주반응곡선 예시 (Thissen, 1993 폭식 문항, 선택지 A~E) |
 | `fig3_bias_mechanism.png` | 채점함수 간격의 불일치에 따른 GPCM 경계모수 추정 편향 기제 ((a) 과소추정, (b) 과대추정, 아래 = θ 분포) |

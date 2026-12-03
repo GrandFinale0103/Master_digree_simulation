@@ -1,10 +1,11 @@
 # =============================================================================
 # 07_theory_figures.R  (simulation1/R_thesis)
-# 이론 설명용 그림 7개 — 시뮬레이션 자료 없이 식으로 그림 (다른 그림과 같은 규칙: 폭 16 cm, 12pt,
+# 이론 설명용 그림 8개 — 시뮬레이션 자료 없이 식으로 그림 (다른 그림과 같은 규칙: 폭 16 cm, 12pt,
 # 한국어 라벨, 흑백 구분 = 명도·선 모양·점 모양)
 #
 #   fig0_2pl_gpcm_ccc.png      (a) 2PL 과 (b) GPCM 의 범주별 응답확률 (좌우로 나란히) — 곡선이 만나는 θ = 심각도 모수 / 경계모수
 #   fig1b_gpcm_discrimination.png  변별도에 따른 GPCM 범주특성곡선의 퍼짐 (변별도 두 값, 좌우로 나란히)
+#   fig1c_gpcm_reversed_b.png  경계모수 순서가 뒤바뀐 GPCM 문항 (b2 > b3 → 어느 θ 에서도 가장 높지 않은 범주가 생김)
 #   fig1_gpcm_ccc.png          GPCM 범주특성곡선 (범주 4개, 경계모수 = 인접 범주 곡선이 만나는 θ)
 #   fig2_nrm_ccc_example.png   NRM 범주특성곡선 예시 (Thissen, 1993 의 폭식증 문항)
 #   fig3_bias_mechanism.png    채점함수 간격 불일치에 따른 GPCM 경계모수 추정 편향 기제 (2패널)
@@ -31,6 +32,11 @@ F0_HEIGHT <- 10.5                  # 그림 높이 (cm). 폭은 16 cm 를 두 �
 F1B_A <- c(0.5, 2.0)               # 비교할 변별도 두 값 ((a) 왼쪽, (b) 오른쪽)
 F1B_SHOW_B <- FALSE               # TRUE 면 경계모수 값(b1 = −1.2 …)을 패널 위에 적음
 F1B_HEIGHT <- 9
+
+# 그림 1c: 경계모수 순서가 뒤바뀐 문항 (b2 > b3)
+F1C_A <- 1.0
+F1C_B <- c(-1.2, 2.4, 1.0)
+F1C_CAT_FIRST <- 1                 # 범주 번호 시작 (1 → 범주 1~4: 본문의 "범주 3" 이 어느 θ 에서도 가장 높지 않음)
 
 # 그림 1: GPCM (범주 k = 0, 1, 2, 3)
 F1_A <- 1.0                        # 기울기(변별도)
@@ -132,6 +138,35 @@ p1b <- patchwork::wrap_plots(lapply(seq_along(F1B_A), function(i)
   ccc_panel(F1B_A[i], F1_B, cat_lab1, sprintf("(%s) 변별도 a = %s", letters[i], format(F1B_A[i], nsmall = 1)),
             "b", 4, show_b = F1B_SHOW_B)), nrow = 1, guides = "collect") & theme(legend.position = "bottom")
 save_fig(p1b, SUB, "fig1b_gpcm_discrimination", F1B_HEIGHT)
+
+# ── 그림 1c: 경계모수 순서가 뒤바뀐 문항 ────────────────────────────────────
+#   b_k = 범주 k−1 과 k 곡선이 만나는 θ (순서가 뒤바뀌어도 성립). 그림 1 과 같은 꾸밈
+th <- grid(F1_THETA)
+P1c <- gpcm_prob(th, F1C_A, F1C_B)
+cat_lab1c <- paste("범주", F1C_CAT_FIRST + 0:length(F1C_B))
+d1c <- data.frame(theta = rep(th, ncol(P1c)), p = as.vector(P1c),
+                  cat = factor(rep(cat_lab1c, each = length(th)), levels = cat_lab1c))
+cross1c <- data.frame(b = F1C_B,
+                      p = sapply(seq_along(F1C_B), function(k) gpcm_prob(F1C_B[k], F1C_A, F1C_B)[1, k]),
+                      lab = sprintf("b[%d] == '%s'", seq_along(F1C_B),
+                                    sub("-", "\u2212", formatC(F1C_B, format = "f", digits = 1))))
+p1c <- ggplot(d1c, aes(theta, p, colour = cat, linetype = cat)) +
+  geom_vline(data = cross1c, aes(xintercept = b), colour = "grey50", linetype = "dashed", linewidth = 0.4) +
+  geom_line(linewidth = 0.9) +
+  geom_point(data = cross1c, aes(b, p), inherit.aes = FALSE, size = 2.2) +
+  geom_label(data = cross1c, aes(x = b, y = 1.06, label = lab), inherit.aes = FALSE, parse = TRUE,
+             size = (FONT_PT - 1) / PT, family = FONT_FAMILY, label.size = 0, fill = "white",
+             label.padding = unit(1.5, "pt")) +
+  scale_colour_manual(values = setNames(SERIES_STYLE$colour, cat_lab1c), name = NULL) +
+  scale_linetype_manual(values = setNames(SERIES_STYLE$linetype, cat_lab1c), name = NULL) +
+  scale_y_continuous(breaks = seq(0, 1, 0.25)) + scale_x_continuous(breaks = seq(F1_THETA[1], F1_THETA[2], 1)) +
+  coord_cartesian(ylim = c(0, 1.1), xlim = F1_THETA, expand = FALSE) +
+  labs(x = "θ", y = "응답 확률") + theme_thesis() +
+  theme(panel.grid.major.x = element_blank(), plot.margin = margin(4, 12, 4, 4))
+save_fig(p1c, SUB, "fig1c_gpcm_reversed_b", H_SINGLE)
+# 확인: 어느 θ 에서도 가장 높지 않은 범주
+never <- setdiff(cat_lab1c, cat_lab1c[unique(apply(P1c, 1, which.max))])
+message("  그림 1c: 어느 θ 에서도 응답 확률이 가장 높지 않은 범주 = ", paste(never, collapse = ", "))
 
 # ── 그림 2: NRM 범주특성곡선 예시 ───────────────────────────────────────────
 th <- grid(F2_THETA)
@@ -244,4 +279,4 @@ p5 <- ggplot(d5, aes(x, b)) +
   theme(plot.margin = margin(8, 12, 4, 4))
 save_fig(p5, SUB, "fig5_sf_reversal_b", H_SINGLE)
 
-message(sprintf("  그림 7개 → %s/%s/", FIG_DIR, SUB))
+message(sprintf("  그림 8개 → %s/%s/", FIG_DIR, SUB))
