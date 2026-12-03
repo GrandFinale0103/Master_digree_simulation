@@ -1,9 +1,10 @@
 # =============================================================================
 # 07_theory_figures.R  (simulation1/R_thesis)
-# 이론 설명용 그림 6개 — 시뮬레이션 자료 없이 식으로 그림 (다른 그림과 같은 규칙: 폭 16 cm, 12pt,
+# 이론 설명용 그림 7개 — 시뮬레이션 자료 없이 식으로 그림 (다른 그림과 같은 규칙: 폭 16 cm, 12pt,
 # 한국어 라벨, 흑백 구분 = 명도·선 모양·점 모양)
 #
 #   fig0_2pl_gpcm_ccc.png      (a) 2PL 과 (b) GPCM 의 범주별 응답확률 (좌우로 나란히) — 곡선이 만나는 θ = 심각도 모수 / 경계모수
+#   fig1b_gpcm_discrimination.png  변별도에 따른 GPCM 범주특성곡선의 퍼짐 (변별도 두 값, 좌우로 나란히)
 #   fig1_gpcm_ccc.png          GPCM 범주특성곡선 (범주 4개, 경계모수 = 인접 범주 곡선이 만나는 θ)
 #   fig2_nrm_ccc_example.png   NRM 범주특성곡선 예시 (Thissen, 1993 의 폭식증 문항)
 #   fig3_bias_mechanism.png    채점함수 간격 불일치에 따른 GPCM 경계모수 추정 편향 기제 (2패널)
@@ -25,6 +26,10 @@ F0_B <- 0.5                        # 2PL 심각도 모수
 F0_LAB <- c("범주 0 (실패)", "범주 1 (정답)")
 F0_TITLE <- c("(a) 2-모수 로지스틱 모형", "(b) 일반화부분점수모형(GPCM)")
 F0_HEIGHT <- 10.5                  # 그림 높이 (cm). 폭은 16 cm 를 두 패널이 나눠 씀
+
+# 그림 1b: 변별도만 다르고 경계모수는 그림 1 과 같음
+F1B_A <- c(0.5, 2.0)               # 비교할 변별도 두 값 ((a) 왼쪽, (b) 오른쪽)
+F1B_HEIGHT <- 9.5
 
 # 그림 1: GPCM (범주 k = 0, 1, 2, 3)
 F1_A <- 1.0                        # 기울기(변별도)
@@ -119,6 +124,13 @@ th <- grid(F1_THETA)
 p0 <- patchwork::wrap_plots(ccc_panel(F0_A, F0_B, F0_LAB, F0_TITLE[1], "b", 1),
                             ccc_panel(F1_A, F1_B, cat_lab1, F0_TITLE[2], "b", 2), nrow = 1)
 save_fig(p0, SUB, "fig0_2pl_gpcm_ccc", F0_HEIGHT)
+
+# ── 그림 1b: 변별도에 따른 범주특성곡선의 퍼짐 ─────────────────────────────
+#   범주가 같으므로 범례 하나를 아래에 둠
+p1b <- patchwork::wrap_plots(lapply(seq_along(F1B_A), function(i)
+  ccc_panel(F1B_A[i], F1_B, cat_lab1, sprintf("(%s) 변별도 a = %s", letters[i], format(F1B_A[i], nsmall = 1)),
+            "b", 4)), nrow = 1, guides = "collect") & theme(legend.position = "bottom")
+save_fig(p1b, SUB, "fig1b_gpcm_discrimination", F1B_HEIGHT)
 
 # ── 그림 2: NRM 범주특성곡선 예시 ───────────────────────────────────────────
 th <- grid(F2_THETA)
@@ -231,4 +243,4 @@ p5 <- ggplot(d5, aes(x, b)) +
   theme(plot.margin = margin(8, 12, 4, 4))
 save_fig(p5, SUB, "fig5_sf_reversal_b", H_SINGLE)
 
-message(sprintf("  그림 6개 → %s/%s/", FIG_DIR, SUB))
+message(sprintf("  그림 7개 → %s/%s/", FIG_DIR, SUB))
