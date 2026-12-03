@@ -1,8 +1,9 @@
 # =============================================================================
 # 07_theory_figures.R  (simulation1/R_thesis)
-# 이론 설명용 그림 5개 — 시뮬레이션 자료 없이 식으로 그림 (다른 그림과 같은 규칙: 폭 16 cm, 12pt,
+# 이론 설명용 그림 6개 — 시뮬레이션 자료 없이 식으로 그림 (다른 그림과 같은 규칙: 폭 16 cm, 12pt,
 # 한국어 라벨, 흑백 구분 = 명도·선 모양·점 모양)
 #
+#   fig0_2pl_gpcm_ccc.png      (a) 2PL 과 (b) GPCM 의 범주별 응답확률 — 곡선이 만나는 θ = 심각도 모수 / 경계모수
 #   fig1_gpcm_ccc.png          GPCM 범주특성곡선 (범주 4개, 경계모수 = 인접 범주 곡선이 만나는 θ)
 #   fig2_nrm_ccc_example.png   NRM 범주특성곡선 예시 (Thissen, 1993 의 폭식증 문항)
 #   fig3_bias_mechanism.png    채점함수 간격 불일치에 따른 GPCM 경계모수 추정 편향 기제 (2패널)
@@ -18,6 +19,12 @@ message("[07] 이론 설명용 그림")
 SUB <- "theory"
 
 # ── 설정 ────────────────────────────────────────────────────────────────────
+# 그림 0: (a) 2-모수 로지스틱 모형, (b) GPCM (그림 1 과 같은 모수)
+F0_A <- 1.0                        # 2PL 변별도
+F0_B <- 0.5                        # 2PL 심각도 모수
+F0_LAB <- c("범주 0 (실패)", "범주 1 (정답)")
+F0_TITLE <- c("(a) 2-모수 로지스틱 모형", "(b) 일반화부분점수모형(GPCM)")
+
 # 그림 1: GPCM (범주 k = 0, 1, 2, 3)
 F1_A <- 1.0                        # 기울기(변별도)
 F1_B <- c(-1.2, 1.0, 2.4)          # 경계모수 b1, b2, b3
@@ -79,6 +86,35 @@ p1 <- ggplot(d1, aes(theta, p, colour = cat, linetype = cat)) +
   labs(x = "θ", y = "응답 확률") + theme_thesis() +
   theme(panel.grid.major.x = element_blank(), plot.margin = margin(4, 12, 4, 4))
 save_fig(p1, SUB, "fig1_gpcm_ccc", H_SINGLE)
+
+# ── 그림 0: 2PL 과 GPCM — 인접 범주 곡선이 만나는 θ 가 심각도 모수 / 경계모수 ─────
+#   2PL 은 범주가 2개인 GPCM 과 같으므로 gpcm_prob 를 그대로 씀
+ccc_panel <- function(a, b, cat_lab, title, sym) {
+  P <- gpcm_prob(th, a, b)
+  d <- data.frame(theta = rep(th, ncol(P)), p = as.vector(P),
+                  cat = factor(rep(cat_lab, each = length(th)), levels = cat_lab))
+  lab <- if (length(b) == 1) sprintf("%s == '%s'", sym, sub("-", "\u2212", formatC(b, format = "f", digits = 1)))
+         else sprintf("%s[%d] == '%s'", sym, seq_along(b), sub("-", "\u2212", formatC(b, format = "f", digits = 1)))
+  cr <- data.frame(b = b, p = sapply(seq_along(b), function(k) gpcm_prob(b[k], a, b)[1, k]), lab = lab)
+  ggplot(d, aes(theta, p, colour = cat, linetype = cat)) +
+    geom_vline(data = cr, aes(xintercept = b), colour = "grey50", linetype = "dashed", linewidth = 0.4) +
+    geom_line(linewidth = 0.9) +
+    geom_point(data = cr, aes(b, p), inherit.aes = FALSE, size = 2.2) +
+    geom_label(data = cr, aes(x = b, y = 1.06, label = lab), inherit.aes = FALSE, parse = TRUE,
+               size = (FONT_PT - 1) / PT, family = FONT_FAMILY, label.size = 0, fill = "white",
+               label.padding = unit(1.5, "pt")) +
+    scale_colour_manual(values = setNames(SERIES_STYLE$colour[seq_along(cat_lab)], cat_lab), name = NULL) +
+    scale_linetype_manual(values = setNames(SERIES_STYLE$linetype[seq_along(cat_lab)], cat_lab), name = NULL) +
+    scale_y_continuous(breaks = seq(0, 1, 0.25)) + scale_x_continuous(breaks = seq(F1_THETA[1], F1_THETA[2], 1)) +
+    coord_cartesian(ylim = c(0, 1.1), xlim = F1_THETA, expand = FALSE) +
+    labs(title = title, x = "θ", y = "응답 확률") + theme_thesis() +
+    theme(panel.grid.major.x = element_blank(), plot.margin = margin(4, 12, 8, 4),
+          plot.title = element_text(size = FONT_PT, hjust = 0, margin = margin(0, 0, 4, 0)))
+}
+th <- grid(F1_THETA)
+p0 <- patchwork::wrap_plots(ccc_panel(F0_A, F0_B, F0_LAB, F0_TITLE[1], "b"),
+                            ccc_panel(F1_A, F1_B, cat_lab1, F0_TITLE[2], "b"), ncol = 1)
+save_fig(p0, SUB, "fig0_2pl_gpcm_ccc", 2 * H_SINGLE)
 
 # ── 그림 2: NRM 범주특성곡선 예시 ───────────────────────────────────────────
 th <- grid(F2_THETA)
@@ -191,4 +227,4 @@ p5 <- ggplot(d5, aes(x, b)) +
   theme(plot.margin = margin(8, 12, 4, 4))
 save_fig(p5, SUB, "fig5_sf_reversal_b", H_SINGLE)
 
-message(sprintf("  그림 5개 → %s/%s/", FIG_DIR, SUB))
+message(sprintf("  그림 6개 → %s/%s/", FIG_DIR, SUB))
