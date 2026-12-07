@@ -1,6 +1,6 @@
 # =============================================================================
 # 07_theory_figures.R  (simulation1/R_thesis)
-# 이론 설명용 그림 8개 — 시뮬레이션 자료 없이 식으로 그림 (다른 그림과 같은 규칙: 폭 16 cm, 12pt,
+# 이론 설명용 그림 9개 — 시뮬레이션 자료 없이 식으로 그림 (다른 그림과 같은 규칙: 폭 16 cm, 12pt,
 # 한국어 라벨, 흑백 구분 = 명도·선 모양·점 모양)
 #
 #   fig0_2pl_gpcm_ccc.png      (a) 2PL 과 (b) GPCM 의 범주별 응답확률 (좌우로 나란히) — 곡선이 만나는 θ = 심각도 모수 / 경계모수
@@ -9,6 +9,7 @@
 #   fig1_gpcm_ccc.png          GPCM 범주특성곡선 (범주 4개, 경계모수 = 인접 범주 곡선이 만나는 θ)
 #   fig2_nrm_ccc_example.png   NRM 범주특성곡선 예시 (Thissen, 1993 의 폭식증 문항)
 #   fig3_bias_mechanism.png    채점함수 간격 불일치에 따른 GPCM 경계모수 추정 편향 기제 (2패널)
+#   fig4a_intercept_error_b.png  같은 절편 모수 차이 오차라도 기울기 모수 차이가 작으면 경계모수가 크게 변함
 #   fig4_sf_error_vs_b_error.png  채점함수 간격의 추정오차와 경계모수 추정오차의 관계
 #   fig5_sf_reversal_b.png     채점함수 전치에 따른 경계모수 복원값의 변화
 #
@@ -57,6 +58,11 @@ F3 <- list(
   b = list(title = "(b) 범주 3과 4\n경계모수 3의 과대추정",
            true_slope = 1.6,  gpcm_slope = 0.85, b = 1.5, b_shift = 2.0))
 F3_THETA <- c(-3, 6)
+
+# 그림 4a: 경계모수 = 절편 모수 차이 / 기울기 모수 차이
+F4A_SLOPE <- c(0.2, 0.8)           # 기울기 모수 차이 (분모)
+F4A_C     <- c(1.2, 1.4)           # 절편 모수 차이: 참값 → 추정오차(+0.2) 가 더해진 값
+F4A_X <- c(1.0, 1.6); F4A_YLIM <- c(0, 8)
 
 # 그림 4·5: 실제 경계모수, 공통 변별도
 #   인접범주 로짓 = a Δs θ + Δc,  b = −Δc / (a Δs)  → 절편 오차가 없으면 b̂ = b Δs / Δŝ
@@ -228,6 +234,46 @@ p3 <- ggplot(d3, aes(theta, p)) +
         strip.text = element_text(size = FONT_PT, lineheight = 1.1))
 save_fig(p3, SUB, "fig3_bias_mechanism", 11)
 
+# ── 그림 4a: 절편 모수 차이의 오차가 경계모수에 미치는 영향 ─────────────────
+lev4a <- paste("기울기 모수 차이 =", format(F4A_SLOPE))
+st4a <- setNames(c("black", "grey45"), lev4a); lt4a <- setNames(c("solid", "dashed"), lev4a)
+xx <- grid(F4A_X)
+d4a <- bind_rows(lapply(seq_along(F4A_SLOPE), function(i)
+  data.frame(x = xx, b = xx / F4A_SLOPE[i], s = lev4a[i]))) %>% mutate(s = factor(s, levels = lev4a))
+pt4a <- expand.grid(i = seq_along(F4A_SLOPE), j = 1:2) %>%
+  mutate(s = factor(lev4a[i], levels = lev4a), x = F4A_C[j], b = x / F4A_SLOPE[i],
+         kind = c("참값", "추정치")[j],
+         lab = format(round(b, 2), nsmall = 1, drop0trailing = TRUE, trim = TRUE))
+chg4a <- pt4a %>% group_by(s) %>% summarise(lo = min(b), hi = max(b), .groups = "drop") %>%
+  mutate(d = hi - lo, lab = paste0("+", format(round(d, 2), nsmall = 1, drop0trailing = TRUE, trim = TRUE)))
+XB <- F4A_C[2] + 0.06                                   # 변화량 화살표의 x 위치
+p4a <- ggplot(d4a, aes(x, b)) +
+  annotate("rect", xmin = F4A_C[1], xmax = F4A_C[2], ymin = -Inf, ymax = Inf, fill = "grey92") +
+  annotate("text", x = mean(F4A_C), y = F4A_YLIM[2], vjust = 1.4, size = (FONT_PT - 1) / PT,
+           family = FONT_FAMILY, label = sprintf("절편 모수 차이
+%s → %s", F4A_C[1], F4A_C[2]), lineheight = 0.95) +
+  # 점에서 화살표까지 가로 안내선
+  geom_segment(data = pt4a, aes(x = x, xend = XB, y = b, yend = b), colour = "grey55", linetype = "dotted",
+               linewidth = 0.4) +
+  geom_line(aes(colour = s, linetype = s), linewidth = 0.9) +
+  geom_point(data = pt4a, aes(x, b, shape = kind), size = 2.6, fill = "white", stroke = 0.9) +
+  geom_text(data = pt4a, aes(x, b, label = lab), hjust = 1.35, vjust = -0.5, size = (FONT_PT - 1) / PT,
+            family = FONT_FAMILY) +
+  geom_segment(data = chg4a, aes(x = XB, xend = XB, y = lo, yend = hi), inherit.aes = FALSE,
+               arrow = arrow(length = unit(1.6, "mm"), type = "closed"), linewidth = 0.6) +
+  geom_label(data = chg4a, aes(x = XB, y = (lo + hi) / 2, label = lab), inherit.aes = FALSE, hjust = -0.15,
+             size = FONT_PT / PT, family = FONT_FAMILY, label.size = 0, fill = "white",
+             label.padding = unit(1.5, "pt")) +
+  scale_colour_manual(values = st4a, name = NULL) + scale_linetype_manual(values = lt4a, name = NULL) +
+  scale_shape_manual(values = c("참값" = 16, "추정치" = 21), name = NULL) +
+  scale_x_continuous(breaks = seq(F4A_X[1], F4A_X[2], 0.1)) + scale_y_continuous(breaks = seq(0, F4A_YLIM[2], 1)) +
+  coord_cartesian(xlim = F4A_X, ylim = F4A_YLIM, expand = FALSE) +
+  labs(x = "절편 모수 차이", y = "경계모수") + theme_thesis() +
+  theme(panel.grid.minor = element_blank(), plot.margin = margin(6, 12, 4, 4), legend.box = "vertical",
+        legend.spacing.y = unit(0, "pt")) +
+  guides(colour = guide_legend(order = 1), linetype = guide_legend(order = 1), shape = guide_legend(order = 2))
+save_fig(p4a, SUB, "fig4a_intercept_error_b", H_SINGLE + 0.5)
+
 # ── 그림 4: 채점함수 간격의 추정오차와 경계모수 추정오차 ────────────────────
 #   b̂ − b = b Δs / (Δs + e) − b = −b e / (Δs + e)
 e <- grid(F4_E, 2001)
@@ -279,4 +325,4 @@ p5 <- ggplot(d5, aes(x, b)) +
   theme(plot.margin = margin(8, 12, 4, 4))
 save_fig(p5, SUB, "fig5_sf_reversal_b", H_SINGLE)
 
-message(sprintf("  그림 8개 → %s/%s/", FIG_DIR, SUB))
+message(sprintf("  그림 9개 → %s/%s/", FIG_DIR, SUB))
