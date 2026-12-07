@@ -131,6 +131,24 @@ source("R_thesis/run_all.R", encoding = "UTF-8")
 - x축(`HIST_X_SCALE`): `"auto"` = 극단값이 있는 경계모수만 pseudo-log 눈금(0 근처는 거의 선형, 멀어질수록 로그 → 수천짜리 극단값과 몰려 있는 값을 한 그림에), 없으면 보통 눈금
 - x축 범위는 경계모수마다 같음(세 채점함수 간격 그림 공통). 잘리는 경계가 범위 밖이면 경계선이 보이지 않음
 
+### GPCM vs NRM 전치 비율 차이 — 조건별 검정 (`08_model_diff_by_condition.R`)
+
+사원상호작용 검정 대신, 27개 조건마다 두 모형의 전치 비율 차이를 따로 검정함 (03·05 의 기존 분석은 그대로).
+
+- 자료: 같은 반복을 두 모형으로 추정한 짝 자료 (두 모형 모두 분석 가능한 반복만, 03 과 같음)
+- 검정 (`CELL_TEST`): `"mcnemar"`(기본) = McNemar 검정 χ² = (c − b)² / (b + c), df = 1
+  (b = GPCM 만 전치, c = NRM 만 전치). 불일치 쌍이 `MCNEMAR_EXACT_MIN`(25) 미만이면 정확검정(이항검정) p.
+  `"ztest"` = 독립 두 비율 z 검정 (짝 자료의 상관을 무시하므로 참고용)
+- 차이 = NRM − GPCM (%p), 95% 신뢰구간 = 차이 ± 1.96 × SE (SE = √(b + c − (c − b)²/n) / n)
+- 효과크기: 조건부 승산비 = c / b (0 이 있으면 둘 다 +0.5)
+- 다중비교: 27개 검정에 `P_ADJUST`(bonferroni) 교정
+
+| 출력 | 내용 |
+|---|---|
+| `tables/model_diff_by_condition/cell_tests.csv` | 조건별 반복 수, GPCM·NRM 전치 비율, 차이와 95% CI, 2×2 표(둘 다 / GPCM 만 / NRM 만 / 둘 다 없음), 검정 방법, McNemar χ², p, 교정 p, 유의, 조건부 승산비 |
+| `figures/model_diff_by_condition/cell_tests_3x3.png` | 3×3 차이 막대(0 위 = NRM 이 더 높음, 짙은 회색 / 아래 = GPCM 이 더 높음, 흰색) + 95% CI + 교정 후 유의 표시 |
+| `summary_model_diff_by_condition.txt` | 유의한 조건 수와 방향, 조건별 결과 한 줄씩 |
+
 ### 이론 설명용 그림 (`07_theory_figures.R`, `figures/theory/`)
 
 시뮬레이션 자료 없이 공식으로 그림 (따로 실행: `source("R_thesis/07_theory_figures.R", encoding = "UTF-8")`).
