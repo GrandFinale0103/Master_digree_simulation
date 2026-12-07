@@ -11,7 +11,7 @@
 #   fig3_bias_mechanism.png    채점함수 간격 불일치에 따른 GPCM 경계모수 추정 편향 기제 (2패널)
 #   fig4a_intercept_error_b.png  같은 절편 모수 차이 오차라도 기울기 모수 차이가 작으면 경계모수가 크게 변함
 #   fig4_sf_error_vs_b_error.png  채점함수 간격의 추정오차와 경계모수 추정오차의 관계
-#   fig5_sf_reversal_b.png     채점함수 전치에 따른 경계모수 복원값의 변화
+#   fig5_sf_reversal_b.png     추정된 채점함수 간격(감소·증가·전치)에 따른 경계모수 복원값의 변화
 #
 # 출력: R_thesis/output/figures/theory/
 # 각 그림의 가정값은 아래 "설정" 에서 바꿀 수 있음
@@ -71,8 +71,9 @@ F4_SF <- c(1, 0.66, 0.33)          # 실제 채점함수 간격
 F4_E  <- c(-0.3, 0.3)              # 채점함수 간격의 추정오차 범위
 F4_YLIM <- c(-2, 10)
 F5_SF <- 0.33                      # 실제 채점함수 간격
-F5_REV <- -0.05                    # 표시할 전치 예 (추정된 채점함수 간격)
-F5_X <- c(-0.65, 0.65); F5_YLIM <- c(-15, 15)
+F5_E   <- 0.15                     # 간격 감소·증가 예: 실제 간격 ± 이 값 (0.18, 0.48)
+F5_REV <- -0.15                    # 채점함수 전치 예 (추정된 채점함수 간격이 음수)
+F5_X <- c(-0.65, 0.65); F5_YLIM <- c(-10, 10)
 
 H_SINGLE <- 10.5                   # 그림 1·2·4·5 높이 (cm)
 grid <- function(r, n = 801) seq(r[1], r[2], length.out = n)
@@ -294,35 +295,52 @@ p4 <- ggplot(d4, aes(e, err, colour = series, linetype = series)) +
   theme(plot.margin = margin(8, 16, 4, 4))
 save_fig(p4, SUB, "fig4_sf_error_vs_b_error", H_SINGLE)
 
-# ── 그림 5: 채점함수 전치에 따른 경계모수 복원값 ───────────────────────────
-#   b̂ = b Δs / Δŝ  (Δŝ < 0 이면 채점함수 전치)
-REG <- c(rev = "채점함수 전치", keep = "채점함수 순서 유지")
+# ── 그림 5: 채점함수 간격의 추정값에 따른 경계모수 복원값 ─────────────────────
+#   b̂ = b Δs / Δŝ  (절편 오차 없음)
+#   같은 크기(F5_E)로 간격이 줄면(과소추정) 경계모수가 크게 늘고, 늘면(과대추정) 조금 줄며,
+#   간격이 음수(채점함수 전치)면 경계모수도 음수
+REG5 <- c(rev = "채점함수 전치", dec = "간격 감소", inc = "간격 증가")
 x5 <- grid(F5_X, 4001); x5 <- x5[abs(x5) > 1e-3]
-d5 <- data.frame(x = x5, b = F45_B * F5_SF / x5) %>%
-  mutate(region = factor(ifelse(x < 0, REG[["rev"]], REG[["keep"]]), levels = REG))
-pts5 <- data.frame(x = c(F5_SF, F5_REV), b = F45_B * F5_SF / c(F5_SF, F5_REV),
-                   region = factor(c(REG[["keep"]], REG[["rev"]]), levels = REG)) %>%
-  mutate(lab = c(sprintf("진모수 = %g", F45_B), formatC(b[2], format = "f", digits = 1)),
-         hjust = c(-0.15, 1.2), vjust = c(-0.6, 0.4))
+d5 <- data.frame(x = x5, b = F45_B * F5_SF / x5) %>% mutate(seg = ifelse(x < 0, "neg", "pos"))
+f5 <- function(x) F45_B * F5_SF / x
+fmt5 <- function(v, sign = FALSE) sub("-", "\u2212", paste0(if (sign && v > 0) "+" else "", formatC(v, format = "f", digits = 2)))
+pts5 <- data.frame(kind = c("true", "dec", "inc", "rev"),
+                   x = c(F5_SF, F5_SF - F5_E, F5_SF + F5_E, F5_REV)) %>%
+  mutate(b = f5(x), br = round(b + 1e-9, 2), shape = c(16, 22, 21, 24),   # 글자: 소수 둘째 자리, 변화량 = 반올림한 값 − 진모수
+         lab = c(sprintf("진모수 = %g", F45_B),
+                 sprintf("%s (%s)", fmt5(br[2]), fmt5(br[2] - F45_B, TRUE)),
+                 sprintf("%s (%s)", fmt5(br[3]), fmt5(br[3] - F45_B, TRUE)),
+                 sprintf("%s (%s)", fmt5(br[4]), fmt5(br[4] - F45_B, TRUE))),
+         hjust = c(-0.12, -0.12, 0.5, 1.12), vjust = c(-0.6, -0.2, 1.7, 0.5))
+# 진모수(점선)에서 추정치까지 화살표 — 화살촉이 점에 가리지 않도록 점 앞에서 멈춤
+arr5 <- pts5 %>% filter(kind != "true") %>% mutate(yend = b - sign(b - F45_B) * 0.3)
 p5 <- ggplot(d5, aes(x, b)) +
-  annotate("rect", xmin = -Inf, xmax = 0, ymin = -Inf, ymax = Inf, fill = "grey92") +
+  annotate("rect", xmin = -Inf, xmax = 0, ymin = -Inf, ymax = Inf, fill = "grey90") +
+  annotate("rect", xmin = 0, xmax = F5_SF, ymin = -Inf, ymax = Inf, fill = "grey97") +
   geom_hline(yintercept = 0, colour = "grey40", linewidth = 0.4) +
+  geom_hline(yintercept = F45_B, colour = "grey50", linetype = "dotted", linewidth = 0.5) +
   geom_vline(xintercept = 0, colour = "grey30", linetype = "dashed", linewidth = 0.4) +
-  geom_line(aes(linetype = region), linewidth = 0.9) +
-  geom_point(data = pts5, aes(shape = region), size = 2.8, fill = "white", stroke = 0.9) +
-  geom_text(data = pts5, aes(label = sub("-", "−", lab), hjust = hjust, vjust = vjust),
-            size = FONT_PT / PT, family = FONT_FAMILY) +
-  annotate("text", x = F5_X[1] / 2, y = F5_YLIM[2], label = REG[["rev"]], vjust = 1.5,
-           size = FONT_PT / PT, family = FONT_FAMILY) +
-  annotate("text", x = F5_X[2] / 2, y = F5_YLIM[2], label = REG[["keep"]], vjust = 1.5,
-           size = FONT_PT / PT, family = FONT_FAMILY) +
-  scale_linetype_manual(values = setNames(c("dashed", "solid"), REG), guide = "none") +
-  scale_shape_manual(values = setNames(c(24, 16), REG), guide = "none") +
-  scale_x_continuous(breaks = seq(-0.6, 0.6, 0.2), labels = function(x) sprintf("%.1f", x)) +
-  scale_y_continuous(breaks = seq(F5_YLIM[1], F5_YLIM[2], 5)) +
+  geom_vline(xintercept = F5_SF, colour = "grey50", linetype = "dotted", linewidth = 0.5) +
+  geom_line(aes(linetype = seg, group = seg), linewidth = 0.9) +
+  geom_segment(data = arr5, aes(x = x, xend = x, y = F45_B, yend = yend), colour = "grey35", linewidth = 0.5,
+               arrow = arrow(length = unit(1.6, "mm"), type = "closed")) +
+  geom_point(data = pts5, aes(shape = I(shape)), size = 2.8, fill = "white", stroke = 0.9) +
+  geom_label(data = pts5, aes(label = lab, hjust = hjust, vjust = vjust), size = (FONT_PT - 1) / PT,
+             family = FONT_FAMILY, label.size = 0, fill = NA, label.padding = unit(1, "pt")) +
+  annotate("text", x = c(F5_X[1] / 2, F5_SF / 2, (F5_SF + F5_X[2]) / 2), y = F5_YLIM[2], vjust = 1.5,
+           label = unname(REG5), size = (FONT_PT - 1) / PT, family = FONT_FAMILY) +
+  scale_linetype_manual(values = c(neg = "dashed", pos = "solid"), guide = "none") +
+  annotate("text", x = F5_SF, y = F5_YLIM[1], hjust = -0.08, vjust = -0.4, lineheight = 0.95,
+           label = sprintf("실제 간격\n= %g", F5_SF), size = (FONT_PT - 1) / PT, family = FONT_FAMILY) +
+  scale_x_continuous(breaks = seq(-0.6, 0.6, 0.2), labels = function(x) sub("-", "\u2212", sprintf("%.1f", x))) +
+  scale_y_continuous(breaks = seq(F5_YLIM[1], F5_YLIM[2], 2),
+                     labels = function(x) sub("-", "\u2212", x)) +
   coord_cartesian(xlim = F5_X, ylim = F5_YLIM, expand = FALSE) +
   labs(x = "추정된 채점함수 간격", y = "복원된 경계모수") + theme_thesis() +
-  theme(plot.margin = margin(8, 12, 4, 4))
-save_fig(p5, SUB, "fig5_sf_reversal_b", H_SINGLE)
+  theme(panel.grid.minor = element_blank(), plot.margin = margin(8, 12, 4, 4))
+save_fig(p5, SUB, "fig5_sf_reversal_b", H_SINGLE + 1)
+message(sprintf("  그림 5: 진모수 %g, 실제 간격 %g → 간격 %s: %s", F45_B, F5_SF,
+                paste(formatC(pts5$x, format = "f", digits = 2), collapse = ", "),
+                paste(formatC(pts5$b, format = "f", digits = 3), collapse = ", ")))
 
 message(sprintf("  그림 9개 → %s/%s/", FIG_DIR, SUB))
