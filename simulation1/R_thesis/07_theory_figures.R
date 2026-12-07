@@ -306,7 +306,7 @@ f5 <- function(x) F45_B * F5_SF / x
 fmt5 <- function(v, sign = FALSE) sub("-", "\u2212", paste0(if (sign && v > 0) "+" else "", formatC(v, format = "f", digits = 2)))
 pts5 <- data.frame(kind = c("true", "dec", "inc", "rev"),
                    x = c(F5_SF, F5_SF - F5_E, F5_SF + F5_E, F5_REV)) %>%
-  mutate(b = f5(x), br = round(b + 1e-9, 2), shape = 21,   # 점은 모두 빈 흰 점. 글자: 소수 둘째 자리, 변화량 = 반올림한 값 − 진모수
+  mutate(b = f5(x), br = round(b + 1e-9, 2), shape = 16,   # 점은 모두 검정 채운 점. 글자: 소수 둘째 자리, 변화량 = 반올림한 값 − 진모수
          lab = c(sprintf("진모수 = %g", F45_B),
                  sprintf("%s (%s)", fmt5(br[2]), fmt5(br[2] - F45_B, TRUE)),
                  sprintf("%s (%s)", fmt5(br[3]), fmt5(br[3] - F45_B, TRUE)),
