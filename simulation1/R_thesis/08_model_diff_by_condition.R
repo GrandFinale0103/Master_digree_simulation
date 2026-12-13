@@ -15,6 +15,7 @@
 # 검정 (CELL_TEST)
 #   "mcnemar" (기본, 짝 자료): McNemar 검정  χ² = (c − b)² / (b + c), df = 1
 #             불일치 쌍 b + c < MCNEMAR_EXACT_MIN 이면 정확검정(이항검정, c ~ Bin(b + c, 0.5))의 p 를 씀
+#             (정확검정 조건은 χ² 통계량 칸을 비움 — 검정 근거는 표의 "NRM만 전치" 수와 "GPCM만 전치" 수)
 #             95% 신뢰구간: 차이 ± 1.96 × SE,  SE = √(b + c − (c − b)²/n) / n
 #             효과크기: 조건부 승산비 = c / b (NRM 만 전치 / GPCM 만 전치, 0 이 있으면 둘 다 +0.5)
 #   "ztest"   (두 비율이 독립이라고 볼 때): 두 비율 z 검정 (합동 비율), 95% 신뢰구간은 비합동 SE
@@ -67,7 +68,9 @@ if (CELL_TEST == "mcnemar") {
       if (exact) binom.test(c, disc, 0.5)$p.value else pchisq(stat, 1, lower.tail = FALSE)
     }, b, c, disc, exact, stat),
     or    = ifelse(b == 0 | c == 0, (c + 0.5) / (b + 0.5), c / b),
-    test  = ifelse(disc == 0, "불일치 없음", ifelse(exact, "정확검정", "χ²")))
+    test  = ifelse(disc == 0, "불일치 없음", ifelse(exact, "정확검정", "χ²")),
+    # 정확검정은 χ² 통계량을 쓰지 않음 (검정 근거 = NRM만 전치 수 c ~ Bin(b + c, 0.5)) → χ² 칸은 비움
+    stat  = ifelse(exact, NA_real_, stat))
 } else {
   cell <- cell %>% mutate(
     pool = (2 * a + b + c) / (2 * n),
@@ -116,6 +119,13 @@ lines <- c(sprintf("조건별 전치 비율 차이 검정 (GPCM vs NRM, 짝이 �
            sprintf("  채점함수 %-5s 경계모수 간격 %-4s 심각도 %-4s  GPCM %6.2f%%  NRM %6.2f%%  차이 %+7.2f%%p  %s = %8.2f  교정 p %s %s",
                    cell$f_sf, cell$f_int, cell$f_mean, 100 * cell$p_g, 100 * cell$p_n, 100 * cell$diff,
                    if (CELL_TEST == "mcnemar") "χ²" else "z", cell$stat, fmt_p(cell$p_adj), sig_mark(cell$p_adj)))
+if (CELL_TEST == "mcnemar") {
+  i <- which(cell$test != "χ²")   # 정확검정·불일치 없음 조건은 통계량 대신 불일치 쌍을 적음
+  lines[3 + i] <- sprintf("  채점함수 %-5s 경계모수 간격 %-4s 심각도 %-4s  GPCM %6.2f%%  NRM %6.2f%%  차이 %+7.2f%%p  %s (GPCM만 %d, NRM만 %d)  교정 p %s %s",
+                          cell$f_sf[i], cell$f_int[i], cell$f_mean[i], 100 * cell$p_g[i], 100 * cell$p_n[i],
+                          100 * cell$diff[i], cell$test[i], cell$b[i], cell$c[i], fmt_p(cell$p_adj[i]),
+                          sig_mark(cell$p_adj[i]))
+}
 write_summary(lines, "summary_model_diff_by_condition")
 message(paste(lines[1:2], collapse = "\n"))
 }

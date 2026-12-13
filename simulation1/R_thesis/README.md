@@ -137,7 +137,7 @@ source("R_thesis/run_all.R", encoding = "UTF-8")
 
 - 자료: 같은 반복을 두 모형으로 추정한 짝 자료 (두 모형 모두 분석 가능한 반복만, 03 과 같음)
 - 검정 (`CELL_TEST`): `"mcnemar"`(기본) = McNemar 검정 χ² = (c − b)² / (b + c), df = 1
-  (b = GPCM 만 전치, c = NRM 만 전치). 불일치 쌍이 `MCNEMAR_EXACT_MIN`(25) 미만이면 정확검정(이항검정) p.
+  (b = GPCM 만 전치, c = NRM 만 전치). 불일치 쌍이 `MCNEMAR_EXACT_MIN`(25) 미만이면 정확검정(이항검정, c ~ Bin(b + c, 0.5)) p — 이 조건은 χ² 통계량이 없으므로 표의 χ² 칸을 비움.
   `"ztest"` = 독립 두 비율 z 검정 (짝 자료의 상관을 무시하므로 참고용)
 - 차이 = NRM − GPCM (%p), 95% 신뢰구간 = 차이 ± 1.96 × SE (SE = √(b + c − (c − b)²/n) / n)
 - 효과크기: 조건부 승산비 = c / b (0 이 있으면 둘 다 +0.5)
