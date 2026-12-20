@@ -45,8 +45,9 @@ F1_B <- c(-1.2, 1.0, 2.4)          # 경계모수 b1, b2, b3
 F1_THETA <- c(-4, 5)
 
 # 그림 2: NRM 예시 (Thissen, 1993) — P_k(θ) = exp(α_k θ + c_k) / Σ_h exp(α_h θ + c_h)
-F2_ALPHA <- c(A = -0.39, B = -0.39, C = 0.24, D = -0.39, E = 0.93)
-F2_C     <- c(A = 2.02,  B = -1.49, C = -0.26, D = 0.57,  E = -0.83)
+# 원문(Thissen, 1993)의 표 값 — 범주 A 기울기 0.93·절편 −0.82, …, E 기울기 −0.39·절편 2.02
+F2_ALPHA <- c(A = 0.93,  B = -0.39, C = 0.24,  D = -0.39, E = -0.39)
+F2_C     <- c(A = -0.82, B = 0.57,  C = -0.26, D = -1.49, E = 2.02)
 F2_LAB   <- c(A = "(A) 집에서 혼자", B = "(B) 집에서 다른 사람들과 함께", C = "(C) 일반 음식점에서",
               D = "(D) 친구 집에서", E = "(E) 상관없음")
 F2_THETA <- c(-3, 3)
@@ -185,8 +186,8 @@ d2 <- data.frame(theta = rep(th, ncol(P2)), p = as.vector(P2),
 st2 <- data.frame(colour = c("black", "grey40", "grey62", "black", "grey40"),
                   linetype = c("solid", "dashed", "dotted", "dotdash", "longdash"))
 # 곡선 옆 글자(A~E) 위치: θ, 곡선에서 위로 띄울 거리, 가로 정렬 (모수를 바꾸면 여기도 맞춰 조정)
-F2_TAG <- data.frame(lab = c("A", "B", "C", "D", "E"), theta = c(-2.5, 1.2, 2.4, -2.5, 2.55),
-                     dy = c(0.04, 0.03, 0.035, 0.04, 0), hjust = c(0.5, 0.5, 0.5, 0.5, 1.6))
+F2_TAG <- data.frame(lab = c("A", "B", "C", "D", "E"), theta = c(2.55, -2.5, 2.4, 1.2, -2.5),
+                     dy = c(0, 0.04, 0.035, 0.03, 0.04), hjust = c(1.6, 0.5, 0.5, 0.5, 0.5))
 lab2 <- F2_TAG %>% mutate(p = sapply(seq_len(n()), function(i)
   approx(th, P2[, match(lab[i], names(F2_LAB))], theta[i])$y) + dy)
 p2 <- ggplot(d2, aes(theta, p, colour = cat, linetype = cat)) +
