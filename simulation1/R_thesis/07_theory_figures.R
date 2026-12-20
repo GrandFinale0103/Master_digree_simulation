@@ -43,6 +43,7 @@ F1C_CAT_FIRST <- 1                 # 범주 번호 시작 (1 → 범주 1~4: 본
 F1_A <- 1.0                        # 기울기(변별도)
 F1_B <- c(-1.2, 1.0, 2.4)          # 경계모수 b1, b2, b3
 F1_THETA <- c(-4, 5)
+F1_CAT_FIRST <- 1                  # GPCM 범주 번호 시작 (1 → 범주 1~4). 그림 0(a) 2PL 은 F0_LAB(범주 0, 1) 그대로
 
 # 그림 2: NRM 예시 (Thissen, 1993) — P_k(θ) = exp(α_k θ + c_k) / Σ_h exp(α_h θ + c_h)
 # 원문(Thissen, 1993)의 표 값 — 범주 A 기울기 0.93·절편 −0.82, …, E 기울기 −0.39·절편 2.02
@@ -87,7 +88,7 @@ gpcm_prob <- function(theta, a, b) {
 }
 th <- grid(F1_THETA)
 P1 <- gpcm_prob(th, F1_A, F1_B)
-cat_lab1 <- paste("범주", 0:length(F1_B))
+cat_lab1 <- paste("범주", F1_CAT_FIRST + 0:length(F1_B))   # 그림 0(b)·1·1b 공통
 d1 <- data.frame(theta = rep(th, ncol(P1)), p = as.vector(P1),
                  cat = factor(rep(cat_lab1, each = length(th)), levels = cat_lab1))
 cross1 <- data.frame(b = F1_B, p = sapply(seq_along(F1_B), function(k) gpcm_prob(F1_B[k], F1_A, F1_B)[1, k]),
